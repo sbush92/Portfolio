@@ -34,15 +34,15 @@
   "homepage": "https://github.com/sbush92/Portfolio#readme",
   "devDependencies": {
     "@eslint/js": "^10.0.1",
-    "@playwright/test": "^1.65.1",
+    "@playwright/test": "^1.65.2",
     "chance": "^1.1.13",
-    "cypress": "^16.3.0",
-    "eslint": "^10.3.0",
-    "globals": "^17.6.0",
+    "cypress": "^16.5.0",
+    "eslint": "^10.16.0",
+    "globals": "^17.15.0",
     "jsdom": "^31.0.1",
     "prettier": "^3.10.1",
     "selenium": "^2.20.0",
-    "typescript-eslint": "^8.73.0"
+    "typescript-eslint": "^8.74.0"
   },
   "dependencies": {
     "@ionic-native/in-app-browser": "^5.36.0",
