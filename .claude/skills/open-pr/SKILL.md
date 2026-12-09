@@ -21,7 +21,7 @@ description: Use when work on a branch is ready for review and the human has ask
 5. Write the PR body from `.github/pull_request_template.md`. Include: the spec link; what changed; the commands run, with results; checks you skipped and why; and **Risks**, with every step only a human can do.
 6. Open the PR against `master`.
 7. Watch CI until every check has finished. If a check fails, find the root cause from its log, fix it, run the check locally, and push. Do this at most **2** CI fix rounds, then stop and ask a human.
-8. If an AI reviewer has commented (Layer 9; until then there is none, so say so), fix its blocking findings only. Reply to the rest without pushing.
+8. Wait for the AI review comment (`.github/workflows/ai-review.yml`). Fix its Blocking findings only, in the same CI fix-round limit. Reply to the rest without pushing. If the job skipped for lack of a secret, say so.
 9. When CI is green, hand the merge to a human. Say the PR is ready, and list any live procedures that run after merge.
 
 ## Never

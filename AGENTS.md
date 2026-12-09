@@ -22,11 +22,11 @@ Exists:
 - Claude Code skills in `.claude/skills/`: write-spec, open-pr, add-page, add-endpoint.
 - Claude Code hooks in `.claude/settings.json` and `.claude/hooks/`: secrets guard, merge guard, after-edit, stop-check.
 - Read-only MCP servers in `.mcp.json`: GitHub and Playwright.
+- PR loop: the AI review workflow (`ai-review.yml`), `.github/CODEOWNERS` and the `master` ruleset file in `.github/rulesets/`.
 
 Doesn't exist yet (planned):
 
 - Claude Code sandbox and permission rules: Layer 10;
-- AI reviewer and required status checks: Layer 9;
 - monthly retro and the `retro` skill: Layer 11.
 
 Known issues, each to fix in its own PR:
@@ -72,7 +72,7 @@ docs/specs/      specs: one per feature or harness layer
 .claude/agents/  Claude Code subagents (planner, test-writer, implementer, reviewer)
 .claude/skills/  Claude Code skills (write-spec, open-pr, add-page, add-endpoint)
 .claude/hooks/   Claude Code hooks and their launcher (run.sh); wired in .claude/settings.json
-.github/         CI workflows, dependabot, Copilot pointer files
+.github/         CI workflows (incl. ai-review.yml), CODEOWNERS, rulesets/, dependabot, Copilot pointer files
 playwright/      e2e tests; import test/expect from playwright/fixtures.ts
 docs/testing.md  test tiers and rules
 compose.test.yml local Postgres 16 for integration tests
@@ -131,10 +131,8 @@ Every cap on an agent run, and where it is set:
 | `merge-guard` hook timeout                                 | 10 s             | `.claude/settings.json`             |
 | `after-edit` hook timeout                                  | 120 s            | `.claude/settings.json`             |
 | `stop-check` hook timeout                                  | 300 s            | `.claude/settings.json`             |
-
-Planned, each added to the table by its layer:
-
-- CI AI reviewer `--max-turns` and job timeout: Layer 9;
+| AI reviewer `--max-turns`                                  | 30               | `.github/workflows/ai-review.yml`   |
+| AI review job timeout                                      | 10 min           | `.github/workflows/ai-review.yml`   |
 
 ## Subagents
 
@@ -216,7 +214,18 @@ Not connected (deferred): a database server (only the throwaway test database is
 
 ## Pull requests
 
-Use the template in `.github/pull_request_template.md`. CI runs `check`, `integration`, `e2e` and CodeQL. The AI reviewer and required checks are planned (Layer 9). A human merges, only after every check has finished.
+Use the template in `.github/pull_request_template.md` and name the spec path (`docs/specs/<slug>.md`) in the body. Spec: [pr-loop](docs/specs/pr-loop.md).
+
+- **CI:** `check`, `integration`, `e2e` and CodeQL run on every PR.
+- **AI reviewer:** `.github/workflows/ai-review.yml` runs the `reviewer` agent on each non-draft PR push and posts exactly one comment. It is read-only: 30 turns, `opus`, and only read, `git diff/log/show`, `gh pr diff` and `gh pr comment`. Without an `ANTHROPIC_API_KEY` or `CLAUDE_CODE_OAUTH_TOKEN` repository secret it skips with a notice and stays green. Fix its blocking findings; reply to the rest.
+- **CODEOWNERS:** `.github/CODEOWNERS` requests a review from @sbush92. Nothing requires it.
+- **Ruleset:** `.github/rulesets/master.json` is the `master` branch ruleset: PRs only, signed commits, no force-push or deletion, and `check`, `integration` and `e2e` must pass. Agents never change repository settings; a human applies it once, then deletes the old rulesets:
+
+```bash
+gh api -X POST repos/sbush92/Portfolio/rulesets --input .github/rulesets/master.json
+```
+
+A human merges, only after every check has finished.
 
 ## Learning loop
 
