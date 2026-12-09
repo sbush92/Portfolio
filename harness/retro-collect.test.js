@@ -74,7 +74,7 @@ function fixture() {
       updated: "2026-12-02T10:00:00Z",
     }),
     ...fillers,
-    pr(4, "Clean change", {
+    pr(4, "Clean \\ change | ok", {
       merged: "2026-11-20T10:00:00Z",
       updated: "2026-11-20T10:00:00Z",
     }),
@@ -301,6 +301,11 @@ describe("learning-loop", () => {
     assert.match(r.stdout, /^\| PR \| Title \|/m);
     assert.match(r.stdout, /^\| #1 \| Agent feature fixed by hand \|/m);
     assert.match(r.stdout, /^## Needs a look$/m);
+    // Backslashes are escaped before pipes, so a title can't break its row.
+    assert.ok(
+      r.stdout.includes("| #4 | Clean \\\\ change \\| ok |"),
+      "PR titles must escape backslashes and pipes",
+    );
 
     const empty = collect([
       "--since",

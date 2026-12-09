@@ -185,7 +185,12 @@ function totals(prs) {
   };
 }
 
-const cell = (text) => String(text).replace(/\|/g, "\\|").replace(/\s+/g, " ");
+// Escape backslashes first, then pipes, so a title can't break its table row.
+const cell = (text) =>
+  String(text)
+    .replace(/\\/g, "\\\\")
+    .replace(/\|/g, "\\|")
+    .replace(/\s+/g, " ");
 
 function markdown(report) {
   const { window, repo, totals: t, prs } = report;
