@@ -21,10 +21,11 @@ Exists:
 - Claude Code subagents in `.claude/agents/`: planner, test-writer, implementer, reviewer.
 - Claude Code skills in `.claude/skills/`: write-spec, open-pr, add-page, add-endpoint.
 - Claude Code hooks in `.claude/settings.json` and `.claude/hooks/`: secrets guard, merge guard, after-edit, stop-check.
+- Read-only MCP servers in `.mcp.json`: GitHub and Playwright.
 
 Doesn't exist yet (planned):
 
-- Claude Code sandbox, permission rules and MCP config: Layers 8–10;
+- Claude Code sandbox and permission rules: Layer 10;
 - AI reviewer and required status checks: Layer 9;
 - monthly retro and the `retro` skill: Layer 11.
 
@@ -75,6 +76,7 @@ docs/specs/      specs: one per feature or harness layer
 playwright/      e2e tests; import test/expect from playwright/fixtures.ts
 docs/testing.md  test tiers and rules
 compose.test.yml local Postgres 16 for integration tests
+.mcp.json        read-only MCP servers (GitHub, Playwright)
 ```
 
 ## Dependency rules
@@ -193,7 +195,24 @@ Planned (Layer 10): sandbox, permission rules, credential scan.
 
 ## Connected tools
 
-Planned (Layer 8): read-only GitHub and Playwright MCP servers.
+Project MCP servers live in `.mcp.json` (spec: [connected-tools](docs/specs/connected-tools.md)). Both are read-only. Claude Code asks a human to approve each one the first time it's used.
+
+| Server       | What it gives                                                   | Limits                                                                                                                    |
+| ------------ | --------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| `github`     | repos, issues, pull requests and Actions runs for this repo     | GitHub's remote server at `/mcp/readonly` with `X-MCP-Readonly: true`; toolsets `repos,issues,pull_requests,actions`      |
+| `playwright` | a browser for checking pages on the local dev or preview server | `@playwright/mcp` pinned; headless, `--isolated` (in-memory profile); only `localhost`/`127.0.0.1` on ports 5173 and 4173 |
+
+Use them to check facts (CI status, a review comment, how a page renders) instead of guessing. Writes stay with `gh`, and only when a human asks; the merge guard still applies.
+
+**GitHub token (human, once per shell).** Create a fine-grained personal access token for `sbush92/Portfolio` only, with read-only Contents, Issues, Pull requests, Actions and Metadata. Load it in the shell that starts Claude Code without echoing it or saving it to history:
+
+```bash
+read -rs GITHUB_MCP_TOKEN && export GITHUB_MCP_TOKEN
+```
+
+Never put the token in `~/.bashrc`, a `.env` file or `.mcp.json`. Claude Code expands `${GITHUB_MCP_TOKEN}` when it starts the server. If the Playwright server can't find a browser, run `npx -y @playwright/mcp@0.0.86 install-browser chromium`.
+
+Not connected (deferred): a database server (only the throwaway test database is allowed, and it holds nothing between runs) and error tracking (the apps send no errors yet). Neither MCP server is a security boundary; that's Layer 10.
 
 ## Pull requests
 
