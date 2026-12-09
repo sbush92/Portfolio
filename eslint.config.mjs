@@ -36,6 +36,7 @@ export default defineConfig([
       "scripts/**",
       "harness/**",
       "test-support/**",
+      ".claude/hooks/**",
       "*.config.{js,mjs,ts}",
     ],
     languageOptions: { globals: globals.node },
@@ -48,6 +49,7 @@ export default defineConfig([
       "**/*.spec.js",
       "harness/**/*.js",
       "test-support/**/*.{js,cjs}",
+      ".claude/hooks/**/*.cjs",
     ],
     languageOptions: {
       globals: {

@@ -1,5 +1,5 @@
 ---
-status: approved
+status: implemented
 phase: harness
 packages: [root]
 ---
@@ -86,10 +86,10 @@ Each skill works from an `approved` spec, except `write-spec`, which makes the d
 
 Recorded 2026-12-09 in a cloud session (Node 26.14.0, npm 11.21.3).
 
-| AC                 | Result                                                                                                                    |
-| ------------------ | ------------------------------------------------------------------------------------------------------------------------- |
-| AC-1 to AC-7, AC-9 | ✅ `harness/skills.test.js`: 8 pass; all 8 failed before the skills, `AGENTS.md` changes and the subagents record existed |
-| AC-8               | ⏳ pending: in a Claude Code session on `master` after merge, type `/` and check the four skills are listed               |
+| AC                 | Result                                                                                                                                                                                                                                             |
+| ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| AC-1 to AC-7, AC-9 | ✅ `harness/skills.test.js`: 8 pass; all 8 failed before the skills, `AGENTS.md` changes and the subagents record existed                                                                                                                          |
+| AC-8               | ✅ 2026-12-09: after #161's branch was pushed, Claude Code in the cloud session listed `write-spec`, `open-pr`, `add-page` and `add-endpoint` with their descriptions. Recorded from that evidence by the repo owner's decision (see `hooks` spec) |
 
 Mutations, each turning exactly the named test red:
 
