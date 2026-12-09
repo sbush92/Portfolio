@@ -46,3 +46,4 @@ Put a spec's tests in `describe("<spec-slug>")`, with each test named `it("AC-n:
 | [hooks](hooks.md)                     | harness | root                    | implemented                                |
 | [connected-tools](connected-tools.md) | harness | root                    | approved (AC-6 pending after merge)        |
 | [pr-loop](pr-loop.md)                 | harness | root                    | approved (AC-9, AC-10 pending after merge) |
+| [guardrails](guardrails.md)           | harness | root                    | approved (AC-11, AC-13 pending)            |

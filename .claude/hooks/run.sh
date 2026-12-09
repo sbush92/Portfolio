@@ -8,7 +8,7 @@
 
 hook="$1"
 case "$hook" in
-  secrets-guard | merge-guard | after-edit | stop-check) ;;
+  secrets-guard | merge-guard | agent-scope | after-edit | stop-check) ;;
   *)
     echo "run.sh: unknown hook '$hook'" >&2
     exit 2
@@ -66,7 +66,7 @@ find_node() {
 
 if ! find_node; then
   case "$hook" in
-    secrets-guard | merge-guard)
+    secrets-guard | merge-guard | agent-scope)
       echo "$hook: blocked: no Node 22+ found for Claude Code hooks. Install Node (nvm install), or unlock with: mv .claude/settings.json .claude/settings.json.off" >&2
       exit 2
       ;;
