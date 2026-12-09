@@ -13,7 +13,8 @@ const {
 } = require("./helpers");
 
 const SKILLS_DIR = ".claude/skills";
-const EXPECTED = ["add-endpoint", "add-page", "open-pr", "write-spec"];
+// retro comes from docs/specs/learning-loop.md (skills AC-1 amended to five).
+const EXPECTED = ["add-endpoint", "add-page", "open-pr", "retro", "write-spec"];
 const BODY_SECTIONS = [
   "Read first",
   "Steps",
@@ -66,7 +67,7 @@ function repoPaths(markdown) {
 }
 
 describe("skills", () => {
-  it("AC-1: exactly four skills, each with name and a 'Use when' description", () => {
+  it("AC-1: exactly five skills, each with name and a 'Use when' description", () => {
     assert.deepEqual(skillNames(), EXPECTED, `${SKILLS_DIR}/ skill folders`);
     for (const name of EXPECTED) {
       const { file, meta } = skill(name);
@@ -179,5 +180,33 @@ describe("skills", () => {
     );
     assert.ok(row, "subagents Results has no AC-7 row");
     assert.match(row.Result, /✅/, "subagents AC-7 is not recorded as passing");
+  });
+});
+
+describe("learning-loop", () => {
+  it("AC-10: retro asks the human, finds root causes, logs lessons and never weakens a guardrail", () => {
+    assert.equal(skillNames().length, 5, "exactly five skills");
+    const { meta, body } = skill("retro");
+    assert.match(String(meta.description), /Retro: YYYY-MM/);
+    const steps = section(body, "Steps") ?? "";
+    for (const want of [
+      /ask the human[^\n]*(fixed|steered) by hand/i,
+      /root cause/i,
+      /`docs\/retros\/<?YYYY-MM>?\.md`/,
+      /`docs\/retros\/_template\.md`/,
+      /lessons log/i,
+      /`write-spec`/,
+      /npm run retro:collect/,
+    ]) {
+      assert.match(steps, want, `retro Steps must cover ${want.source}`);
+    }
+    const never = section(body, "Never") ?? "";
+    for (const want of [
+      /edit a test to make it pass/i,
+      /weaken a guardrail[^\n]*without the human agreeing/i,
+      /approved spec's acceptance criteria/i,
+    ]) {
+      assert.match(never, want, `retro Never must forbid ${want.source}`);
+    }
   });
 });

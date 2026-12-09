@@ -1,0 +1,256 @@
+// Summarizes the PRs merged in a date window, for the monthly retro.
+// Read-only: every GitHub call is a `gh api` GET.
+// Usage: npm run retro:collect -- --since YYYY-MM-DD [--until YYYY-MM-DD] [--repo owner/name] [--json]
+// Exit: 0 ok, 1 a gh call failed, 2 bad arguments. Spec: docs/specs/learning-loop.md
+import { spawnSync } from "node:child_process";
+
+const USAGE =
+  "usage: npm run retro:collect -- --since YYYY-MM-DD [--until YYYY-MM-DD] [--repo owner/name] [--json]";
+const PER_PAGE = 100;
+const RED = new Set(["failure", "timed_out", "cancelled", "action_required"]);
+const REVIEWER = "github-actions[bot]";
+const AGENT_TRAILER = /^(Claude-Session:|Co-Authored-By: Claude\b)/im;
+
+class UsageError extends Error {}
+class GhError extends Error {}
+
+function parseDate(value, flag) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value ?? "")) {
+    throw new UsageError(`${flag} must be YYYY-MM-DD`);
+  }
+  const date = new Date(`${value}T00:00:00Z`);
+  if (
+    Number.isNaN(date.getTime()) ||
+    date.toISOString().slice(0, 10) !== value
+  ) {
+    throw new UsageError(`${flag} is not a real date: ${value}`);
+  }
+  return date;
+}
+
+function parseArgs(argv) {
+  const opts = { json: false };
+  for (let i = 0; i < argv.length; i += 1) {
+    const arg = argv[i];
+    if (arg === "--json") opts.json = true;
+    else if (["--since", "--until", "--repo"].includes(arg)) {
+      if (i + 1 >= argv.length) throw new UsageError(`${arg} needs a value`);
+      opts[arg.slice(2)] = argv[(i += 1)];
+    } else throw new UsageError(`unknown argument: ${arg}`);
+  }
+  if (!opts.since) throw new UsageError("--since is required");
+  const since = parseDate(opts.since, "--since");
+  const until = opts.until ? parseDate(opts.until, "--until") : null;
+  if (until && until < since) throw new UsageError("--until is before --since");
+  return {
+    json: opts.json,
+    since,
+    sinceText: opts.since,
+    // The end is exclusive: the day after --until, or now.
+    end: until ? new Date(until.getTime() + 86_400_000) : new Date(),
+    untilText: opts.until ?? new Date().toISOString().slice(0, 10),
+    repo: opts.repo ?? process.env.GITHUB_REPOSITORY ?? originRepo(),
+  };
+}
+
+function originRepo() {
+  const r = spawnSync("git", ["remote", "get-url", "origin"], {
+    encoding: "utf8",
+  });
+  const m = /github\.com[:/]([^/\s]+\/[^/\s]+?)(?:\.git)?\s*$/.exec(
+    r.stdout ?? "",
+  );
+  if (!m)
+    throw new UsageError(
+      "no --repo, GITHUB_REPOSITORY or GitHub origin remote",
+    );
+  return m[1];
+}
+
+/** One `gh api` GET. Throws GhError naming the endpoint. */
+function ghGet(route, params = {}) {
+  const query = new URLSearchParams(params).toString();
+  const endpoint = query ? `${route}?${query}` : route;
+  const r = spawnSync("gh", ["api", "-X", "GET", endpoint], {
+    encoding: "utf8",
+    maxBuffer: 64 * 1024 * 1024,
+  });
+  if (r.error || r.status !== 0) {
+    const reason = (r.stderr || r.error?.message || "").trim().split("\n")[0];
+    throw new GhError(`gh api ${route} failed: ${reason}`);
+  }
+  try {
+    return JSON.parse(r.stdout);
+  } catch {
+    throw new GhError(`gh api ${route} returned invalid JSON`);
+  }
+}
+
+/** Every item of a paged endpoint. `pick` gets the list from a page. */
+function* paged(route, params = {}, pick = (page) => page) {
+  for (let page = 1; ; page += 1) {
+    const items = pick(ghGet(route, { ...params, per_page: PER_PAGE, page }));
+    yield items;
+    if (items.length < PER_PAGE) return;
+  }
+}
+
+function all(route, params, pick) {
+  return [...paged(route, params, pick)].flat();
+}
+
+function mergedPulls(repo, since, end) {
+  const found = [];
+  const pages = paged(`repos/${repo}/pulls`, {
+    state: "closed",
+    sort: "updated",
+    direction: "desc",
+  });
+  for (const page of pages) {
+    for (const pr of page) {
+      const merged = pr.merged_at ? new Date(pr.merged_at) : null;
+      if (merged && merged >= since && merged < end) found.push(pr);
+    }
+    // Sorted by update time: once a whole page is older than the window, stop.
+    if (page.length && page.every((pr) => new Date(pr.updated_at) < since))
+      break;
+  }
+  return found.sort((a, b) => a.number - b.number);
+}
+
+function summarize(repo, pr) {
+  const commits = all(`repos/${repo}/pulls/${pr.number}/commits`);
+  const isAgent = commits.map((c) =>
+    AGENT_TRAILER.test(c.commit?.message ?? ""),
+  );
+  const agentSeen = isAgent.map((_, i) => isAgent.slice(0, i).some(Boolean));
+  const humanAfterAgent = isAgent.some((agent, i) => !agent && agentSeen[i]);
+
+  let ciCommits = 0;
+  let ciRuns = 0;
+  let redRuns = 0;
+  for (const c of commits) {
+    const runs = all(
+      `repos/${repo}/commits/${c.sha}/check-runs`,
+      {},
+      (p) => p.check_runs ?? [],
+    );
+    if (runs.length) ciCommits += 1;
+    ciRuns += runs.length;
+    redRuns += runs.filter((r) => RED.has(r.conclusion)).length;
+  }
+
+  const issueComments = all(`repos/${repo}/issues/${pr.number}/comments`);
+  const reviewComments = all(`repos/${repo}/pulls/${pr.number}/comments`);
+  const isBot = (c) => c.user?.type === "Bot";
+  const reviewRounds = issueComments.filter(
+    (c) => c.user?.login === REVIEWER,
+  ).length;
+  const botComments = [...issueComments, ...reviewComments].filter(
+    isBot,
+  ).length;
+
+  const needsLook = [];
+  if (humanAfterAgent) needsLook.push("human commit after an agent commit");
+  if (redRuns > 1) needsLook.push(`${redRuns} red CI runs`);
+  if (reviewRounds > 2) needsLook.push(`${reviewRounds} review rounds`);
+
+  return {
+    number: pr.number,
+    title: pr.title,
+    merged_at: pr.merged_at,
+    agent_commits: isAgent.filter(Boolean).length,
+    human_commits: isAgent.filter((a) => !a).length,
+    ci_commits: ciCommits,
+    ci_runs: ciRuns,
+    red_runs: redRuns,
+    review_rounds: reviewRounds,
+    bot_comments: botComments,
+    needs_look: needsLook,
+  };
+}
+
+function totals(prs) {
+  const sum = (key) => prs.reduce((n, p) => n + p[key], 0);
+  return {
+    prs: prs.length,
+    agent_commits: sum("agent_commits"),
+    human_commits: sum("human_commits"),
+    ci_commits: sum("ci_commits"),
+    ci_runs: sum("ci_runs"),
+    red_runs: sum("red_runs"),
+    review_rounds: sum("review_rounds"),
+    bot_comments: sum("bot_comments"),
+    needs_look: prs.filter((p) => p.needs_look.length).length,
+  };
+}
+
+const cell = (text) => String(text).replace(/\|/g, "\\|").replace(/\s+/g, " ");
+
+function markdown(report) {
+  const { window, repo, totals: t, prs } = report;
+  const lines = [
+    `# Retro data: ${repo}, ${window.since} to ${window.until}`,
+    "",
+  ];
+  if (!prs.length)
+    return [...lines, "No merged PRs in this window.", ""].join("\n");
+  lines.push(
+    `**Totals:** ${t.prs} PRs, ${t.agent_commits} agent and ${t.human_commits} human commits, ` +
+      `${t.ci_runs} CI runs on ${t.ci_commits} commits (${t.red_runs} red), ` +
+      `${t.review_rounds} review rounds, ${t.bot_comments} bot comments, ${t.needs_look} need a look.`,
+    "",
+    "| PR | Title | Agent commits | Human commits | CI commits | CI runs | Red runs | Review rounds | Bot comments | Needs a look |",
+    "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |",
+  );
+  for (const p of prs) {
+    lines.push(
+      `| #${p.number} | ${cell(p.title)} | ${p.agent_commits} | ${p.human_commits} | ${p.ci_commits} | ` +
+        `${p.ci_runs} | ${p.red_runs} | ${p.review_rounds} | ${p.bot_comments} | ${p.needs_look.length ? "yes" : ""} |`,
+    );
+  }
+  lines.push("", "## Needs a look", "");
+  const flagged = prs.filter((p) => p.needs_look.length);
+  if (!flagged.length) lines.push("Nothing flagged.");
+  for (const p of flagged)
+    lines.push(`- #${p.number} ${cell(p.title)}: ${p.needs_look.join("; ")}`);
+  lines.push("");
+  return lines.join("\n");
+}
+
+function main() {
+  let opts;
+  try {
+    opts = parseArgs(process.argv.slice(2));
+  } catch (error) {
+    if (!(error instanceof UsageError)) throw error;
+    process.stderr.write(`retro-collect: ${error.message}\n${USAGE}\n`);
+    return 2;
+  }
+  try {
+    const prs = mergedPulls(opts.repo, opts.since, opts.end).map((pr) =>
+      summarize(opts.repo, pr),
+    );
+    const report = {
+      window: { since: opts.sinceText, until: opts.untilText },
+      repo: opts.repo,
+      totals: totals(prs),
+      prs,
+    };
+    process.stdout.write(
+      opts.json ? `${JSON.stringify(report, null, 2)}\n` : markdown(report),
+    );
+    return 0;
+  } catch (error) {
+    if (!(error instanceof GhError)) throw error;
+    process.stderr.write(`retro-collect: ${error.message}\n`);
+    return 1;
+  }
+}
+
+try {
+  process.exitCode = main();
+} catch (error) {
+  process.stderr.write(`retro-collect: ${error?.stack ?? error}\n`);
+  process.exitCode = 1;
+}

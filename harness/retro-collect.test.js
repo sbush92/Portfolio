@@ -1,0 +1,351 @@
+const { describe, it, before, after } = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
+const { spawnSync } = require("node:child_process");
+const { repoRoot } = require("./helpers");
+const { cleanEnv } = require("../test-support/clean-env.cjs");
+
+const SCRIPT = path.join(repoRoot, "scripts", "retro-collect.mjs");
+const REPO = "o/r";
+const TOKEN = "fake-token-do-not-print";
+const BODY = "PRIVATE-COMMIT-BODY-TEXT";
+
+// A fake `gh`: serves fixture JSON by endpoint, pages arrays (and
+// check_runs) 100 at a time, logs every argv, and fails on RETRO_FAIL.
+const FAKE_GH = `#!/usr/bin/env node
+const fs = require("node:fs");
+const args = process.argv.slice(2);
+fs.appendFileSync(process.env.RETRO_GH_LOG, JSON.stringify(args) + "\\n");
+const VALUED = new Set(["-X", "--method", "-H", "--header", "-q", "--jq"]);
+const endpoint = args.find(
+  (a, i) => i > 0 && !a.startsWith("-") && !VALUED.has(args[i - 1]),
+);
+const [route, query = ""] = endpoint.split("?");
+if (route === process.env.RETRO_FAIL) {
+  process.stderr.write("HTTP 502: Bad Gateway\\n");
+  process.exit(1);
+}
+const data = JSON.parse(fs.readFileSync(process.env.RETRO_FIXTURE, "utf8"))[route];
+if (data === undefined) {
+  process.stderr.write("HTTP 404: Not Found (" + route + ")\\n");
+  process.exit(1);
+}
+const params = new URLSearchParams(query);
+const page = Number(params.get("page") || 1);
+const size = Number(params.get("per_page") || 30);
+const slice = (list) => list.slice((page - 1) * size, page * size);
+const out = Array.isArray(data)
+  ? slice(data)
+  : { ...data, check_runs: slice(data.check_runs) };
+process.stdout.write(JSON.stringify(out));
+`;
+
+const AGENT = (subject) =>
+  `${subject}\n\n${BODY}\n\nClaude-Session: https://claude.ai/code/session_x`;
+const HUMAN = (subject) => `${subject}\n\n${BODY}`;
+const commit = (sha, message) => ({ sha, commit: { message } });
+const run = (conclusion) => ({
+  name: "check",
+  status: "completed",
+  conclusion,
+});
+const user = (login, type = "User") => ({ user: { login, type } });
+
+function pr(number, title, { merged, updated, ref = `b${number}` }) {
+  return {
+    number,
+    title,
+    state: "closed",
+    merged_at: merged ?? null,
+    updated_at: updated,
+    head: { ref },
+  };
+}
+
+function fixture() {
+  const fillers = Array.from({ length: 110 }, (_, i) =>
+    pr(1000 + i, `Closed filler ${i}`, { updated: "2026-11-25T00:00:00Z" }),
+  );
+  const pulls = [
+    pr(7, "After the window", {
+      merged: "2026-12-02T10:00:00Z",
+      updated: "2026-12-02T10:00:00Z",
+    }),
+    ...fillers,
+    pr(4, "Clean change", {
+      merged: "2026-11-20T10:00:00Z",
+      updated: "2026-11-20T10:00:00Z",
+    }),
+    pr(6, "Closed unmerged", { updated: "2026-11-18T10:00:00Z" }),
+    pr(3, "Reviewed thrice", {
+      merged: "2026-11-15T10:00:00Z",
+      updated: "2026-11-15T10:00:00Z",
+    }),
+    pr(2, "Same branch name", {
+      merged: "2026-11-12T10:00:00Z",
+      updated: "2026-11-12T10:00:00Z",
+      ref: "feature",
+    }),
+    pr(1, "Agent feature fixed by hand", {
+      merged: "2026-11-10T10:00:00Z",
+      updated: "2026-11-10T10:00:00Z",
+      ref: "feature",
+    }),
+    pr(5, "Before the window", {
+      merged: "2026-10-20T10:00:00Z",
+      updated: "2026-10-21T10:00:00Z",
+    }),
+  ];
+  const f = { [`repos/${REPO}/pulls`]: pulls };
+  const commits = {
+    1: [commit("c1", AGENT("feat: a")), commit("c2", HUMAN("fix: by hand"))],
+    2: [commit("c3", AGENT("feat: b"))],
+    3: [commit("c4", AGENT("feat: c"))],
+    4: [
+      commit(
+        "c5",
+        "feat: d\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>",
+      ),
+    ],
+  };
+  const runs = {
+    c1: [run("success"), run("failure")],
+    c2: [run("success")],
+    c3: [run("failure"), run("timed_out")],
+    c4: [run("success")],
+    c5: [run("success")],
+  };
+  const issueComments = {
+    3: [
+      user("github-actions[bot]", "Bot"),
+      user("github-actions[bot]", "Bot"),
+      user("github-actions[bot]", "Bot"),
+      user("dependabot[bot]", "Bot"),
+      user("sbush92"),
+    ],
+  };
+  const reviewComments = {
+    3: [user("copilot-pull-request-reviewer[bot]", "Bot"), user("sbush92")],
+  };
+  for (const n of [1, 2, 3, 4]) {
+    f[`repos/${REPO}/pulls/${n}/commits`] = commits[n];
+    f[`repos/${REPO}/issues/${n}/comments`] = issueComments[n] ?? [];
+    f[`repos/${REPO}/pulls/${n}/comments`] = reviewComments[n] ?? [];
+  }
+  for (const [sha, list] of Object.entries(runs)) {
+    f[`repos/${REPO}/commits/${sha}/check-runs`] = {
+      total_count: list.length,
+      check_runs: list,
+    };
+  }
+  return f;
+}
+
+let tmp;
+let env;
+let log;
+
+function collect(args, { viaNpm = false, extraEnv = {} } = {}) {
+  fs.writeFileSync(log, "");
+  const r = viaNpm
+    ? spawnSync(
+        path.join(path.dirname(process.execPath), "npm"),
+        ["run", "--silent", "retro:collect", "--", ...args],
+        { cwd: repoRoot, encoding: "utf8", env: { ...env, ...extraEnv } },
+      )
+    : spawnSync(process.execPath, [SCRIPT, ...args], {
+        cwd: repoRoot,
+        encoding: "utf8",
+        env: { ...env, ...extraEnv },
+      });
+  const calls = fs
+    .readFileSync(log, "utf8")
+    .split("\n")
+    .filter(Boolean)
+    .map((l) => JSON.parse(l));
+  return { ...r, calls };
+}
+
+const WINDOW = [
+  "--since",
+  "2026-11-01",
+  "--until",
+  "2026-11-30",
+  "--repo",
+  REPO,
+];
+const json = () => JSON.parse(collect([...WINDOW, "--json"]).stdout);
+const prOf = (data, n) => data.prs.find((p) => p.number === n);
+
+describe("learning-loop", () => {
+  before(() => {
+    tmp = fs.mkdtempSync(path.join(os.tmpdir(), "retro-collect-"));
+    const bin = path.join(tmp, "bin");
+    fs.mkdirSync(bin);
+    fs.writeFileSync(path.join(bin, "gh"), FAKE_GH, { mode: 0o755 });
+    const fixtureFile = path.join(tmp, "fixture.json");
+    fs.writeFileSync(fixtureFile, JSON.stringify(fixture()));
+    log = path.join(tmp, "calls.log");
+    env = {
+      ...cleanEnv(),
+      PATH: `${bin}${path.delimiter}${path.dirname(process.execPath)}${path.delimiter}/usr/bin${path.delimiter}/bin`,
+      GH_TOKEN: TOKEN,
+      RETRO_FIXTURE: fixtureFile,
+      RETRO_GH_LOG: log,
+    };
+  });
+
+  after(() => fs.rmSync(tmp, { recursive: true, force: true }));
+
+  describe("collector arguments", () => {
+    const BAD = [
+      ["no --since", ["--repo", REPO]],
+      ["a bad date", ["--since", "2026-13-40", "--repo", REPO]],
+      ["a day that rolls over", ["--since", "2026-02-30", "--repo", REPO]],
+      ["not a date", ["--since", "last month", "--repo", REPO]],
+      [
+        "--until before --since",
+        ["--since", "2026-11-10", "--until", "2026-11-01"],
+      ],
+      ["an unknown flag", ["--since", "2026-11-01", "--weekly"]],
+    ];
+    for (const [label, args] of BAD) {
+      it(`AC-1: ${label} exits 2 with usage, through npm run`, () => {
+        const r = collect(args, { viaNpm: true });
+        assert.equal(r.status, 2, r.stderr);
+        assert.match(
+          r.stderr,
+          /usage: npm run retro:collect -- --since YYYY-MM-DD/i,
+        );
+        assert.equal(r.stdout, "");
+        assert.equal(r.calls.length, 0, "no gh call on bad arguments");
+      });
+    }
+  });
+
+  it("AC-2: a failing gh call exits 1, names the endpoint and prints no report", () => {
+    const failing = `repos/${REPO}/pulls/3/commits`;
+    for (const viaNpm of [false, true]) {
+      const r = collect(WINDOW, { viaNpm, extraEnv: { RETRO_FAIL: failing } });
+      assert.equal(r.status, 1, r.stderr);
+      assert.ok(r.stderr.includes(failing), r.stderr);
+      assert.equal(r.stdout, "");
+    }
+  });
+
+  it("AC-3: only PRs merged inside the window, across pages, with agent and human commits", () => {
+    const data = json();
+    assert.deepEqual(data.prs.map((p) => p.number).sort(), [1, 2, 3, 4]);
+    assert.deepEqual(
+      [prOf(data, 1).agent_commits, prOf(data, 1).human_commits],
+      [1, 1],
+    );
+    assert.deepEqual(
+      [prOf(data, 4).agent_commits, prOf(data, 4).human_commits],
+      [1, 0],
+      "Co-Authored-By: Claude marks an agent commit",
+    );
+    assert.equal(data.totals.prs, 4);
+    assert.equal(data.totals.agent_commits, 4);
+    assert.equal(data.totals.human_commits, 1);
+  });
+
+  it("AC-4: CI is counted per PR commit, never per branch name", () => {
+    const data = json();
+    const one = prOf(data, 1);
+    assert.deepEqual([one.ci_commits, one.ci_runs, one.red_runs], [2, 3, 1]);
+    const two = prOf(data, 2);
+    assert.deepEqual([two.ci_commits, two.ci_runs, two.red_runs], [1, 2, 2]);
+    assert.equal(data.totals.ci_runs, 7);
+    assert.equal(data.totals.red_runs, 3);
+  });
+
+  it("AC-5: review rounds are AI-reviewer comments; bot comments are Bot accounts only", () => {
+    const three = prOf(json(), 3);
+    assert.equal(three.review_rounds, 3);
+    assert.equal(three.bot_comments, 5);
+    const one = prOf(json(), 1);
+    assert.deepEqual([one.review_rounds, one.bot_comments], [0, 0]);
+  });
+
+  it("AC-6: PRs that need a look are flagged with their reason", () => {
+    const data = json();
+    assert.match(
+      prOf(data, 1).needs_look.join("; "),
+      /human commit after an agent commit/,
+    );
+    assert.match(prOf(data, 2).needs_look.join("; "), /2 red CI runs/);
+    assert.match(prOf(data, 3).needs_look.join("; "), /3 review rounds/);
+    assert.deepEqual(prOf(data, 4).needs_look, []);
+    assert.equal(data.totals.needs_look, 3);
+
+    const md = collect(WINDOW).stdout;
+    const list = md.slice(md.indexOf("## Needs a look"));
+    for (const n of [1, 2, 3]) assert.match(list, new RegExp(`#${n}\\b`));
+    assert.doesNotMatch(list, /#4\b/);
+  });
+
+  it("AC-7: JSON and markdown outputs, an empty window, and nothing private printed", () => {
+    const data = json();
+    for (const key of ["window", "repo", "totals", "prs"]) {
+      assert.ok(key in data, `JSON has no ${key}`);
+    }
+    assert.deepEqual(data.window, { since: "2026-11-01", until: "2026-11-30" });
+    assert.equal(data.repo, REPO);
+
+    const r = collect(WINDOW);
+    assert.equal(r.status, 0, r.stderr);
+    assert.match(r.stdout, /^\*\*Totals:\*\* 4 PRs/m);
+    assert.match(r.stdout, /^\| PR \| Title \|/m);
+    assert.match(r.stdout, /^\| #1 \| Agent feature fixed by hand \|/m);
+    assert.match(r.stdout, /^## Needs a look$/m);
+
+    const empty = collect([
+      "--since",
+      "2025-01-01",
+      "--until",
+      "2025-01-31",
+      "--repo",
+      REPO,
+    ]);
+    assert.equal(empty.status, 0, empty.stderr);
+    assert.match(empty.stdout, /No merged PRs/);
+
+    for (const out of [r.stdout + r.stderr, JSON.stringify(data)]) {
+      assert.ok(!out.includes(TOKEN), "the token was printed");
+      assert.ok(!out.includes(BODY), "a commit body was printed");
+    }
+  });
+
+  it("AC-8: every gh call is a read-only GET through gh api", () => {
+    const r = collect(WINDOW);
+    assert.equal(r.status, 0, r.stderr);
+    assert.ok(r.calls.length > 10, "the collector made too few calls");
+    const WRITE_FLAGS = new Set([
+      "-f",
+      "-F",
+      "--field",
+      "--raw-field",
+      "--input",
+    ]);
+    for (const args of r.calls) {
+      assert.equal(args[0], "api", JSON.stringify(args));
+      args.forEach((arg, i) => {
+        assert.ok(
+          !WRITE_FLAGS.has(arg),
+          `write flag in ${JSON.stringify(args)}`,
+        );
+        if (arg === "-X" || arg === "--method") {
+          assert.equal(args[i + 1], "GET", JSON.stringify(args));
+        }
+        assert.doesNotMatch(arg, /^--method=(?!GET$)/);
+      });
+    }
+    assert.ok(
+      r.calls.some((a) => a.some((x) => /pulls\?.*page=2/.test(x))),
+      "the PR list must be paged",
+    );
+  });
+});

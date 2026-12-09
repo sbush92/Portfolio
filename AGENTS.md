@@ -19,15 +19,12 @@ Exists:
   - integration: Postgres 16 (`test:int`);
   - end-to-end: Playwright against local Vite (`test:e2e`).
 - Claude Code subagents in `.claude/agents/`: planner, test-writer, implementer, reviewer.
-- Claude Code skills in `.claude/skills/`: write-spec, open-pr, add-page, add-endpoint.
+- Claude Code skills in `.claude/skills/`: write-spec, open-pr, add-page, add-endpoint, retro.
 - Claude Code hooks in `.claude/settings.json` and `.claude/hooks/`: secrets guard, merge guard, after-edit, stop-check.
 - Read-only MCP servers in `.mcp.json`: GitHub and Playwright.
 - Guardrails: a fail-closed sandbox, permission rules, the `agent-scope` hook and a credential scan (`harness/credentials.test.js`).
 - PR loop: the AI review workflow (`ai-review.yml`), `.github/CODEOWNERS` and the `master` ruleset file in `.github/rulesets/`.
-
-Doesn't exist yet (planned):
-
-- monthly retro and the `retro` skill: Layer 11.
+- Learning loop: the `retro:collect` script, the monthly retro workflow, the `retro` skill and the lessons log in `docs/retros/`.
 
 Known issues, each to fix in its own PR:
 
@@ -49,6 +46,7 @@ Run from the repo root on Node 26 (`.nvmrc`; `nvm install` reads it).
 - `npm run preview` serves the production build locally.
 - `npm run test:int` runs the integration tests against Postgres on 127.0.0.1:55432. Start it first with `npm run db:test:up` (Docker); stop it with `npm run db:test:down`.
 - `npm run test:e2e` runs the Playwright tests in Chromium against local Vite. It needs `npx playwright install chromium` once.
+- `npm run retro:collect -- --since YYYY-MM-DD` summarizes the PRs merged since that date (read-only, through `gh api`); add `--until YYYY-MM-DD` or `--json` as needed.
 - `node backend/app.js` starts the API on port 8080. It needs `backend/.env` and a reachable Postgres.
 
 ## Architecture
@@ -70,12 +68,13 @@ scripts/         repo scripts: check runner, hook installer
 docs/specs/      specs: one per feature or harness layer
 .githooks/       tracked git hooks (pre-commit runs npm run check)
 .claude/agents/  Claude Code subagents (planner, test-writer, implementer, reviewer)
-.claude/skills/  Claude Code skills (write-spec, open-pr, add-page, add-endpoint)
+.claude/skills/  Claude Code skills (write-spec, open-pr, add-page, add-endpoint, retro)
 .claude/hooks/   Claude Code hooks and their launcher (run.sh); wired in .claude/settings.json
 .claude/settings.json  hooks, sandbox and permission rules
 .github/         CI workflows (incl. ai-review.yml), CODEOWNERS, rulesets/, dependabot, Copilot pointer files
 playwright/      e2e tests; import test/expect from playwright/fixtures.ts
 docs/testing.md  test tiers and rules
+docs/retros/     monthly retros and the lessons log
 compose.test.yml local Postgres 16 for integration tests
 .mcp.json        read-only MCP servers (GitHub, Playwright)
 ```
@@ -135,6 +134,7 @@ Every cap on an agent run, and where it is set:
 | `stop-check` hook timeout                                  | 300 s            | `.claude/settings.json`             |
 | AI reviewer `--max-turns`                                  | 30               | `.github/workflows/ai-review.yml`   |
 | AI review job timeout                                      | 10 min           | `.github/workflows/ai-review.yml`   |
+| Retro job timeout                                          | 10 min           | `.github/workflows/retro.yml`       |
 
 ## Subagents
 
@@ -167,8 +167,9 @@ Project skills live in `.claude/skills/<name>/SKILL.md` (spec: [skills](docs/spe
 | `open-pr`      | a branch is ready and the human asked for a PR; at most 2 CI fix rounds |
 | `add-page`     | an approved spec adds a route-level page to the frontend                |
 | `add-endpoint` | an approved spec adds or changes an Express API route                   |
+| `retro`        | the monthly "Retro: YYYY-MM" issue is open, or a human asks for a retro |
 
-Each has Read first, Steps, Never, Stop and report if, and Report sections. Every Report lists human-only steps under Risks, with the exact commands. `retro` comes with Layer 11.
+Each has Read first, Steps, Never, Stop and report if, and Report sections. Every Report lists human-only steps under Risks, with the exact commands.
 
 ## Hooks
 
@@ -251,4 +252,11 @@ A human merges, only after every check has finished.
 
 ## Learning loop
 
-Planned (Layer 11): monthly retro.
+The harness learns from its own mistakes once a month. Spec: [learning-loop](docs/specs/learning-loop.md).
+
+1. On the 1st, `.github/workflows/retro.yml` runs `npm run retro:collect` for last month and opens a "Retro: YYYY-MM" issue: each merged PR's agent and human commits, CI runs and red runs (per commit), AI review rounds and bot comments, and the PRs that need a look. No AI model runs there.
+2. A human runs the `retro` skill with the issue. It asks what the human fixed or steered by hand, finds each root cause, and writes `docs/retros/YYYY-MM.md`.
+3. Small fixes go in the retro's own PR; behaviour changes go through `write-spec`.
+4. Each lesson goes in the lessons log in `docs/retros/README.md`.
+
+A retro never edits a test to make it pass, weakens a guardrail without the human agreeing, or edits an approved spec's acceptance criteria.
