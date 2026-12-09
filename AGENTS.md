@@ -16,16 +16,21 @@
 
 ## Commands
 
-- Install dependencies from the repo root with `npm install`.
-- Install dependencies from repo in automated builds to enforce a clean installation directly from the lockfile without modifying it `npm ci`
-- Start local frontend development from the repo root with `npx vite frontend --config frontend/vite.config.ts`.
-- Build the frontend from the repo root with `npx vite build frontend --config frontend/vite.config.ts`.
-- Preview the production frontend locally with `npx vite preview frontend --config frontend/vite.config.ts`.
-- Lint frontend source from the repo root with `npx eslint frontend/src --ext .ts,.tsx --config frontend/eslint.config.js`.
-- Run a backend JavaScript syntax check with `node --check backend/app.js`.
-- Format the repo with `npm run format` and verify formatting with `npm run format:check`.
+- Node is pinned in `.nvmrc` (26). Use it (`nvm use`) before installing.
+- `npm install`: install dependencies from the repo root. It also points git at `.githooks/` (pre-commit runs the check).
+- `npm ci`: clean install from the lockfile, without changing it (CI and automated builds).
+- `npm run check`: **the one check**: format → lint → typecheck → test, stopping at the first failure (~8s warm). Run it before every commit; the pre-commit hook runs it too. Spec: `docs/specs/fast-feedback.md`.
+- `npm run format`: fix formatting with Prettier.
+- `npm test`: root and harness tests (`node --test`), then each workspace's `test` script.
+- `npm run lint`: root ESLint, then each workspace's `lint` script.
+- `npm start`: Vite frontend dev server only (not the backend).
+- `npm run build`: production frontend build.
+- `npm run test:pw`: Playwright browser tests (local Vite; CI workflow currently disabled).
 
 ## Working Rules
+
+- Never skip the pre-commit hook with `--no-verify`. If the check fails, fix the step it names.
+- A new npm workspace joins the check automatically: list it in the root `package.json` `workspaces` and give it `lint`, `typecheck` and `test` scripts as needed. Run `npm install` after adding it.
 
 - Prefer root npm scripts instead of invoking toolchains directly unless you are debugging a script failure.
 - Keep frontend changes inside `frontend/src/` unless the task explicitly requires static assets or Vite config updates.
@@ -36,12 +41,12 @@
 ## Pitfalls
 
 - `npm start` only starts the Vite frontend. It does not start the Express backend.
-- The current root test suite is a narrow Mocha + jsdom smoke test in `e2e-spec.js`; it does not validate the live frontend-backend integration.
+- `e2e-spec.js` is a narrow `node:test` + jsdom smoke test of an inline copy of old menu code, not the app. Backend route tests live in `backend/test/` and inject a fake database. Nothing tests the live frontend-backend integration.
 - `backend/routes/blog.js` is currently empty, so backend behavior is owned by `backend/app.js` unless that changes in the task.
 - Backend database access depends on environment variables loaded from `backend/.env`.
 
 ## Validation
 
-- For frontend-only changes, prefer `npx eslint frontend/src --ext .ts,.tsx --config frontend/eslint.config.js` and then `npx vite build frontend --config frontend/vite.config.ts`.
-- For repo-wide changes that affect shipped behavior, run the frontend lint/build pair and call out that there is no focused backend test suite in this checkout.
-- For backend-only changes, run `node --check` on the touched `backend/*.js` files and call out the missing backend automated coverage.
+- Run `npm run check` for every change. It must pass before you commit.
+- For changes to shipped frontend behaviour, also run `npm run build`.
+- Call out what the check doesn't cover: there are no frontend unit tests yet, and no frontend-backend integration tests.

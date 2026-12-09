@@ -1,5 +1,3 @@
-/* eslint-env node */
-/* eslint-disable @typescript-eslint/no-require-imports */
 const { describe, it } = require("node:test");
 const assert = require("node:assert/strict");
 const { JSDOM } = require("jsdom");

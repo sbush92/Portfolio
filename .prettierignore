@@ -7,3 +7,6 @@ test-results/
 # Generated files
 package-lock.json
 .tsupgrader/
+
+# Agent worktrees (full repo copies)
+.claude/worktrees/
