@@ -1,0 +1,183 @@
+const { describe, it } = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const {
+  repoRoot,
+  readText,
+  exists,
+  frontmatter,
+  h2Headings,
+  section,
+  table,
+} = require("./helpers");
+
+const SKILLS_DIR = ".claude/skills";
+const EXPECTED = ["add-endpoint", "add-page", "open-pr", "write-spec"];
+const BODY_SECTIONS = [
+  "Read first",
+  "Steps",
+  "Never",
+  "Stop and report if",
+  "Report",
+];
+const PATH_EXT = /\.(md|js|cjs|mjs|ts|tsx|json|yml)$/;
+
+function skillNames() {
+  const dir = path.join(repoRoot, SKILLS_DIR);
+  if (!fs.existsSync(dir)) return [];
+  return fs
+    .readdirSync(dir, { withFileTypes: true })
+    .filter((entry) => entry.isDirectory())
+    .map((entry) => entry.name)
+    .sort();
+}
+
+/** {name, file, meta, body} for every skill folder that has a SKILL.md. */
+function skills() {
+  return skillNames()
+    .map((name) => ({ name, file: `${SKILLS_DIR}/${name}/SKILL.md` }))
+    .filter(({ file }) => exists(file))
+    .map(({ name, file }) => {
+      const text = readText(file);
+      return {
+        name,
+        file,
+        meta: frontmatter(text),
+        body: text.replace(/^---\n[\s\S]*?\n---\n/, ""),
+      };
+    });
+}
+
+function skill(name) {
+  const found = skills().find((s) => s.name === name);
+  assert.ok(found, `${SKILLS_DIR}/${name}/SKILL.md is missing`);
+  return found;
+}
+
+/** Backticked tokens that look like repo paths (see the spec's Behaviour). */
+function repoPaths(markdown) {
+  return [...markdown.matchAll(/`([^`\n]+)`/g)]
+    .map((m) => m[1])
+    .filter((token) => !/[\s<*:]/.test(token))
+    .filter((token) => token.includes("/") || PATH_EXT.test(token))
+    .filter((token) => !/^[/-]/.test(token))
+    .map((token) => token.replace(/\/$/, ""));
+}
+
+describe("skills", () => {
+  it("AC-1: exactly four skills, each with name and a 'Use when' description", () => {
+    assert.deepEqual(skillNames(), EXPECTED, `${SKILLS_DIR}/ skill folders`);
+    for (const name of EXPECTED) {
+      const { file, meta } = skill(name);
+      assert.equal(meta.name, name, `${file}: name must equal the folder`);
+      assert.match(
+        String(meta.description ?? ""),
+        /^Use when /,
+        `${file}: description must start with "Use when"`,
+      );
+    }
+  });
+
+  it("AC-2: every skill has the required sections in order", () => {
+    assert.ok(skills().length > 0, "no skills found");
+    for (const { file, body } of skills()) {
+      const headings = h2Headings(body).filter((h) =>
+        BODY_SECTIONS.includes(h),
+      );
+      assert.deepEqual(
+        headings,
+        BODY_SECTIONS,
+        `${file} needs ## ${BODY_SECTIONS.join(", ## ")} in that order`,
+      );
+    }
+  });
+
+  it("AC-3: every repo path a skill names exists", () => {
+    assert.ok(skills().length > 0, "no skills found");
+    for (const { file, body } of skills()) {
+      const paths = repoPaths(body);
+      assert.ok(paths.length > 0, `${file} names no repo paths`);
+      for (const p of paths) {
+        assert.ok(exists(p), `${file} names \`${p}\`, which does not exist`);
+      }
+    }
+  });
+
+  it("AC-4: every Report has a Risks part with exact commands for human steps", () => {
+    assert.ok(skills().length > 0, "no skills found");
+    for (const { file, body } of skills()) {
+      const report = section(body, "Report") ?? "";
+      assert.match(report, /Risks/, `${file}: Report has no Risks part`);
+      assert.match(
+        report,
+        /exact commands?/i,
+        `${file}: Report must give exact commands for human-only steps`,
+      );
+    }
+  });
+
+  it("AC-5: open-pr uses the template, caps fix rounds at 2, and never merges", () => {
+    const { body } = skill("open-pr");
+    const steps = section(body, "Steps") ?? "";
+    assert.match(steps, /`\.github\/pull_request_template\.md`/);
+    assert.match(
+      steps,
+      /at most \*{0,2}2\*{0,2} (CI )?(fix )?rounds?[^\n]*human/i,
+      "open-pr must cap CI fix rounds at 2, then ask a human",
+    );
+    assert.match(steps, /merge[^\n]*human|human[^\n]*merge/i);
+    const never = section(body, "Never") ?? "";
+    for (const word of [
+      /merge/i,
+      /approve/i,
+      /auto-merge/i,
+      /--no-verify/,
+      /force-push/i,
+      /git commit -a/,
+    ]) {
+      assert.match(never, word, `open-pr Never must forbid ${word.source}`);
+    }
+  });
+
+  it("AC-6: write-spec drafts from the template and never approves", () => {
+    const { body } = skill("write-spec");
+    const steps = section(body, "Steps") ?? "";
+    assert.match(steps, /`docs\/specs\/_template\.md`/);
+    assert.match(steps, /status: draft/);
+    assert.match(steps, /index/i);
+    const never = section(body, "Never") ?? "";
+    assert.match(
+      never,
+      /set[^\n]*status: approved[^\n]*without[^\n]*human/i,
+      "write-spec Never must forbid setting status: approved without a human",
+    );
+  });
+
+  it("AC-7: AGENTS.md lists the skills and the CI fix rounds limit", () => {
+    const agentsMd = readText("AGENTS.md");
+    const skillsSection = section(agentsMd, "Skills") ?? "";
+    assert.doesNotMatch(skillsSection, /Planned/, "Skills still says Planned");
+    for (const name of EXPECTED) {
+      assert.match(skillsSection, new RegExp(`\`${name}\``));
+    }
+    const rows = table(section(agentsMd, "Limits") ?? "");
+    const row = rows.find((r) => /CI fix rounds/i.test(r.Limit ?? ""));
+    assert.ok(row, "AGENTS.md Limits has no CI fix rounds row");
+    assert.equal(row.Value, "2");
+    assert.match(
+      row["Where set"] ?? "",
+      /\.claude\/skills\/open-pr\/SKILL\.md/,
+    );
+  });
+
+  it("AC-9: subagents is implemented with AC-7 recorded", () => {
+    const text = readText("docs/specs/subagents.md");
+    assert.equal(frontmatter(text).status, "implemented");
+    const row = table(section(text, "Results") ?? "").find((r) =>
+      /AC-7/.test(r.AC ?? ""),
+    );
+    assert.ok(row, "subagents Results has no AC-7 row");
+    assert.match(row.Result, /✅/, "subagents AC-7 is not recorded as passing");
+  });
+});
