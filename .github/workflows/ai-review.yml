@@ -1,0 +1,70 @@
+# AI review: one comment per PR push from the reviewer agent, run in CI.
+# Spec: docs/specs/pr-loop.md
+#
+# The PR body is untrusted. It reaches only scripts/pr-spec-path.mjs, through
+# env; the prompt gets only that script's checked output.
+name: AI review
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    branches: [master]
+
+concurrency:
+  group: ai-review-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  ai-review:
+    # Drafts wait; fork PRs get no secrets.
+    if: github.event.pull_request.draft == false && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: write
+      id-token: write
+    steps:
+      - name: Secret gate
+        id: gate
+        env:
+          HAS_API_KEY: ${{ secrets.ANTHROPIC_API_KEY != '' }}
+          HAS_OAUTH: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN != '' }}
+        run: |
+          if [ "$HAS_API_KEY" = "true" ] || [ "$HAS_OAUTH" = "true" ]; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::AI review skipped: add an ANTHROPIC_API_KEY or CLAUDE_CODE_OAUTH_TOKEN repository secret"
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Checkout code
+        if: steps.gate.outputs.enabled == 'true'
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - name: Find the spec
+        id: spec
+        if: steps.gate.outputs.enabled == 'true'
+        env:
+          PR_BODY: ${{ github.event.pull_request.body }}
+        run: node scripts/pr-spec-path.mjs
+
+      - name: Review
+        if: steps.gate.outputs.enabled == 'true'
+        uses: anthropics/claude-code-action@v1
+        with:
+          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          prompt: |
+            Review this pull request. Follow .claude/agents/reviewer.md.
+            Spec: ${{ steps.spec.outputs.path }}. Base ref: origin/master.
+            If the spec is "none", report that as a Blocking finding.
+            Read the diff yourself with git diff origin/master...HEAD.
+            Post your report as exactly one comment with gh pr comment.
+            Do not edit files, push, approve or request changes.
+          claude_args: >-
+            --max-turns 30
+            --model opus
+            --allowedTools "Read,Grep,Glob,Bash(git diff:*),Bash(git log:*),Bash(git show:*),Bash(gh pr diff:*),Bash(gh pr comment:*)"
