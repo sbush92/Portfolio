@@ -1,7 +1,5 @@
 node_modules/
-/package-lock.json
-/package.json
-!frontend/package-lock.json
-!frontend/package.json
 .env
 *.exe
+playwright-report/
+test-results/
