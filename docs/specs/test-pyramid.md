@@ -1,5 +1,5 @@
 ---
-status: approved
+status: implemented
 phase: harness
 packages: [root, frontend, backend]
 ---
@@ -158,16 +158,16 @@ Every test that spawns git or a repo script must pass `env: cleanEnv()`.
 
 Recorded 2026-12-09 in a cloud session (Node 26.14.0, npm 11.21.3). Docker isn't available there, so a throwaway PostgreSQL 16 ran locally on 127.0.0.1:55432 with the same user, password and database as `compose.test.yml`.
 
-| AC                    | Result                                                                                                                                                                                                                                   |
-| --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| AC-1 to AC-4          | ✅ Vitest: 12 tests pass (`Blog.test.tsx`, `AppRoutes.test.tsx`, `test/networkGuard.test.ts`)                                                                                                                                            |
-| AC-5, AC-7, AC-8      | ✅ `node:test` in `test-support/`                                                                                                                                                                                                        |
-| AC-6                  | ✅ Vitest guard test passes; without `setupFiles` it fails                                                                                                                                                                               |
-| AC-9, AC-10           | ✅ `npm run test:int`: 2 pass in 0.6s; no `it_*` schemas left afterwards. Unreachable database: both tests cancelled, exit 1, message `cannot reach the test database at 127.0.0.1:55499 … Run npm run db:test:up`, password not printed |
-| AC-11, AC-13 to AC-16 | ✅ `harness/test-tiers.test.js`                                                                                                                                                                                                          |
-| AC-12                 | ✅ `npm run test:e2e`: 2 pass in 2.8s (local Chromium via `PW_CHROMIUM_PATH`). A probe test that fetched `https://example.com/x` failed with `e2e tests may only reach loopback; blocked: https://example.com/x`                         |
-| AC-17                 | ✅ `test:int` passes (above). `npm run check` passes in 9.8–10.1s warm (format 1.4s, lint 2.6s, typecheck 3.6–3.8s, test 2.2–2.3s)                                                                                                       |
-| AC-18                 | ⏳ pending until after merge                                                                                                                                                                                                             |
+| AC                    | Result                                                                                                                                                                                                                                                                                                           |
+| --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| AC-1 to AC-4          | ✅ Vitest: 12 tests pass (`Blog.test.tsx`, `AppRoutes.test.tsx`, `test/networkGuard.test.ts`)                                                                                                                                                                                                                    |
+| AC-5, AC-7, AC-8      | ✅ `node:test` in `test-support/`                                                                                                                                                                                                                                                                                |
+| AC-6                  | ✅ Vitest guard test passes; without `setupFiles` it fails                                                                                                                                                                                                                                                       |
+| AC-9, AC-10           | ✅ `npm run test:int`: 2 pass in 0.6s; no `it_*` schemas left afterwards. Unreachable database: both tests cancelled, exit 1, message `cannot reach the test database at 127.0.0.1:55499 … Run npm run db:test:up`, password not printed                                                                         |
+| AC-11, AC-13 to AC-16 | ✅ `harness/test-tiers.test.js`                                                                                                                                                                                                                                                                                  |
+| AC-12                 | ✅ `npm run test:e2e`: 2 pass in 2.8s (local Chromium via `PW_CHROMIUM_PATH`). A probe test that fetched `https://example.com/x` failed with `e2e tests may only reach loopback; blocked: https://example.com/x`                                                                                                 |
+| AC-17                 | ✅ `test:int` passes (above). `npm run check` passes in 9.8–10.1s warm (format 1.4s, lint 2.6s, typecheck 3.6–3.8s, test 2.2–2.3s)                                                                                                                                                                               |
+| AC-18                 | ✅ PR head `03a3b2d`: `check`, `integration` and `e2e` green. After merge, `master` at `eceaf07`: `check` (05:10:42Z), `integration` (05:10:43Z) and `e2e` (05:10:59Z) green. CodeQL `Analyze (python)` failed on both: no Python code is left, and the CodeQL default setup still lists Python (a repo setting) |
 
 Mutations, each turning exactly the named test red:
 

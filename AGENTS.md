@@ -18,10 +18,11 @@ Exists:
   - fixture: shared blog posts;
   - integration: Postgres 16 (`test:int`);
   - end-to-end: Playwright against local Vite (`test:e2e`).
+- Claude Code subagents in `.claude/agents/`: planner, test-writer, implementer, reviewer.
 
 Doesn't exist yet (planned):
 
-- Claude Code subagents, skills, hooks, sandbox and MCP config: Layers 5–10;
+- Claude Code skills, hooks, sandbox and MCP config: Layers 6–10;
 - AI reviewer and required status checks: Layer 9;
 - monthly retro: Layer 11.
 
@@ -65,6 +66,7 @@ test-support/    network guard, cleanEnv(), shared fixtures
 scripts/         repo scripts: check runner, hook installer
 docs/specs/      specs: one per feature or harness layer
 .githooks/       tracked git hooks (pre-commit runs npm run check)
+.claude/agents/  Claude Code subagents (planner, test-writer, implementer, reviewer)
 .github/         CI workflows, dependabot, Copilot pointer files
 playwright/      e2e tests; import test/expect from playwright/fixtures.ts
 docs/testing.md  test tiers and rules
@@ -107,22 +109,43 @@ compose.test.yml local Postgres 16 for integration tests
 
 Every cap on an agent run, and where it is set:
 
-| Limit                        | Value  | Where set                           |
-| ---------------------------- | ------ | ----------------------------------- |
-| CI `check` job timeout       | 10 min | `.github/workflows/check.yml`       |
-| CI `integration` job timeout | 10 min | `.github/workflows/integration.yml` |
-| CI `e2e` job timeout         | 15 min | `.github/workflows/e2e.yml`         |
+| Limit                                                      | Value  | Where set                           |
+| ---------------------------------------------------------- | ------ | ----------------------------------- |
+| CI `check` job timeout                                     | 10 min | `.github/workflows/check.yml`       |
+| CI `integration` job timeout                               | 10 min | `.github/workflows/integration.yml` |
+| CI `e2e` job timeout                                       | 15 min | `.github/workflows/e2e.yml`         |
+| `planner` maxTurns                                         | 30     | `.claude/agents/planner.md`         |
+| `test-writer` maxTurns                                     | 40     | `.claude/agents/test-writer.md`     |
+| `implementer` maxTurns                                     | 60     | `.claude/agents/implementer.md`     |
+| `reviewer` maxTurns                                        | 30     | `.claude/agents/reviewer.md`        |
+| Review rounds with blocking findings before asking a human | 2      | `AGENTS.md` (Subagents)             |
 
 Planned, each added to the table by its layer:
 
-- subagent `maxTurns`: Layer 5;
 - CI AI reviewer `--max-turns` and job timeout: Layer 9;
-- review rounds (2) and CI fix rounds (2) before asking a human: Layers 5 and 6;
+- CI fix rounds (2) before asking a human: Layer 6;
 - stop-check hook blocks once: Layer 7.
 
 ## Subagents
 
-Planned (Layer 5): planner, test-writer, implementer, reviewer.
+Four project agents live in `.claude/agents/` (spec: [subagents](docs/specs/subagents.md)):
+
+| Agent         | Access                                 | Job                                                                                                                                |
+| ------------- | -------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| `planner`     | read-only                              | Gets an approved spec path; returns files, order, risks and an AC → test map.                                                      |
+| `test-writer` | tests and `test-support/`              | Writes failing `AC-n:` tests and shows that they fail.                                                                             |
+| `implementer` | source and config                      | Makes the tests pass until `npm run check` is green. Never edits tests, fixtures or specs; reports a test it thinks is wrong.      |
+| `reviewer`    | read-only (Bash for git and the check) | Gets only the spec path and base ref; reads the diff itself; reports blocking, should-fix and nit findings and an AC → test table. |
+
+Rules for the main session:
+
+1. Run them in order: planner → a human approves the plan → test-writer → implementer → reviewer. Subagents never start subagents (no agent has the `Agent` tool).
+2. Send blocking findings back to the implementer, or to the test-writer for test gaps.
+3. After **2** review rounds that still have blocking findings, stop and ask a human.
+4. An agent that hits `maxTurns` gave partial output: report it and ask before going on.
+5. Verify every report yourself (run `npm run check`, read the diff). A report is a claim, not proof.
+
+The edit limits are instructions in each agent file plus the reviewer's check; a hook that blocks out-of-bounds edits comes in Layer 7.
 
 ## Skills
 
