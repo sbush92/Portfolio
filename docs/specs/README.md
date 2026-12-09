@@ -35,8 +35,9 @@ Put a spec's tests in `describe("<spec-slug>")`, with each test named `it("AC-n:
 
 ## Index
 
-| Spec                                | Phase   | Packages                | Status      |
-| ----------------------------------- | ------- | ----------------------- | ----------- |
-| [fast-feedback](fast-feedback.md)   | harness | root, frontend, backend | implemented |
-| [project-memory](project-memory.md) | harness | root, frontend, backend | implemented |
-| [specs-first](specs-first.md)       | harness | root                    | implemented |
+| Spec                                | Phase   | Packages                | Status                               |
+| ----------------------------------- | ------- | ----------------------- | ------------------------------------ |
+| [fast-feedback](fast-feedback.md)   | harness | root, frontend, backend | implemented                          |
+| [project-memory](project-memory.md) | harness | root, frontend, backend | implemented                          |
+| [specs-first](specs-first.md)       | harness | root                    | implemented                          |
+| [test-pyramid](test-pyramid.md)     | harness | root, frontend, backend | approved (AC-18 pending after merge) |

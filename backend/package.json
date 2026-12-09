@@ -5,7 +5,8 @@
   "main": "app.js",
   "scripts": {
     "lint": "eslint .",
-    "test": "node --test \"test/**/*.test.js\""
+    "test": "node --require ../test-support/network-guard.cjs --test \"test/**/*.test.js\"",
+    "test:int": "node --require ../test-support/network-guard.cjs --test \"test-int/**/*.int.test.js\""
   },
   "keywords": [],
   "author": "",

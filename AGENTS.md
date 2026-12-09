@@ -13,13 +13,14 @@ Exists:
 - npm workspaces `frontend` (React 19, Vite 8, MUI 9, TypeScript 6) and `backend` (Express 5, CommonJS, `pg`).
 - `npm run check`, the pre-commit hook and the CI `check` job.
 - Specs workflow in `docs/specs/`, with harness tests in `harness/`.
-- Backend route tests (`backend/test/`, `node:test`, fake database).
+- Test tiers (see [docs/testing.md](docs/testing.md)):
+  - unit: Vitest for the frontend, `node:test` for the backend and harness, with a network guard;
+  - fixture: shared blog posts;
+  - integration: Postgres 16 (`test:int`);
+  - end-to-end: Playwright against local Vite (`test:e2e`).
 
 Doesn't exist yet (planned):
 
-- frontend unit tests (Vitest with React Testing Library): Layer 4;
-- integration tests against a local Postgres: Layer 4;
-- browser end-to-end tests in CI: Layer 4. The Playwright workflow exists but is disabled on GitHub;
 - Claude Code subagents, skills, hooks, sandbox and MCP config: Layers 5–10;
 - AI reviewer and required status checks: Layer 9;
 - monthly retro: Layer 11.
@@ -42,7 +43,8 @@ Run from the repo root on Node 26 (`.nvmrc`; `nvm install` reads it).
 - `npm start` starts the Vite dev server for the frontend only (http://localhost:5173).
 - `npm run build` builds the frontend for production (`tsc -b`, then `vite build`).
 - `npm run preview` serves the production build locally.
-- `npm run test:pw` runs the Playwright browser tests against local Vite.
+- `npm run test:int` runs the integration tests against Postgres on 127.0.0.1:55432. Start it first with `npm run db:test:up` (Docker); stop it with `npm run db:test:down`.
+- `npm run test:e2e` runs the Playwright tests in Chromium against local Vite. It needs `npx playwright install chromium` once.
 - `node backend/app.js` starts the API on port 8080. It needs `backend/.env` and a reachable Postgres.
 
 ## Architecture
@@ -56,12 +58,17 @@ backend/         Express API (CommonJS). See backend/AGENTS.md.
   app.js             entry point: real db client + createApp, listens on 8080
   createApp.js       all routes; takes the db client as a parameter
   db/index.js        pg client configured from backend/.env
+  db/schema.sql      blog_posts table (integration tests)
+  test-int/          integration tests (real Postgres)
 harness/         tests of the harness configuration itself (node:test)
+test-support/    network guard, cleanEnv(), shared fixtures
 scripts/         repo scripts: check runner, hook installer
 docs/specs/      specs: one per feature or harness layer
 .githooks/       tracked git hooks (pre-commit runs npm run check)
 .github/         CI workflows, dependabot, Copilot pointer files
-playwright/      browser tests (local Vite)
+playwright/      e2e tests; import test/expect from playwright/fixtures.ts
+docs/testing.md  test tiers and rules
+compose.test.yml local Postgres 16 for integration tests
 ```
 
 ## Dependency rules
@@ -75,7 +82,7 @@ playwright/      browser tests (local Vite)
 - **Frontend:** function components; route-level components live in `frontend/src/components/` and are registered in `AppRoutes.tsx`; colours and typography come from the MUI theme in `theme.ts`.
 - **Backend:** CommonJS, with route handlers written directly in `createApp.js`.
 - **Formatting:** Prettier defaults; `npm run format` fixes it.
-- **Tests:** each spec's tests are named `describe("<spec-slug>")` with `it("AC-n: …")`, so `grep "AC-3:"` finds the proof.
+- **Tests:** pick the lowest tier that proves the criterion ([docs/testing.md](docs/testing.md)). Tests never reach live services. Each spec's tests are named `describe("<spec-slug>")` with `it("AC-n: …")`, so `grep "AC-3:"` finds the proof.
 - **Commits:** a short prefix such as `feat:`, `fix:`, `chore(deps):` or `docs:`. Stage named files; never `git commit -a`.
 
 ## Definition of done
@@ -100,10 +107,11 @@ playwright/      browser tests (local Vite)
 
 Every cap on an agent run, and where it is set:
 
-| Limit                     | Value  | Where set                          |
-| ------------------------- | ------ | ---------------------------------- |
-| CI `check` job timeout    | 10 min | `.github/workflows/check.yml`      |
-| Playwright CI job timeout | 20 min | `.github/workflows/playwright.yml` |
+| Limit                        | Value  | Where set                           |
+| ---------------------------- | ------ | ----------------------------------- |
+| CI `check` job timeout       | 10 min | `.github/workflows/check.yml`       |
+| CI `integration` job timeout | 10 min | `.github/workflows/integration.yml` |
+| CI `e2e` job timeout         | 15 min | `.github/workflows/e2e.yml`         |
 
 Planned, each added to the table by its layer:
 
@@ -134,7 +142,7 @@ Planned (Layer 8): read-only GitHub and Playwright MCP servers.
 
 ## Pull requests
 
-Use the template in `.github/pull_request_template.md`. CI runs `check` (and CodeQL). The AI reviewer and required checks are planned (Layer 9). A human merges, only after every check has finished.
+Use the template in `.github/pull_request_template.md`. CI runs `check`, `integration`, `e2e` and CodeQL. The AI reviewer and required checks are planned (Layer 9). A human merges, only after every check has finished.
 
 ## Learning loop
 

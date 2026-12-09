@@ -66,7 +66,9 @@ const Blog: React.FC = () => {
   }, []);
 
   useEffect(() => {
-    if (requestedPage === currentPage) {
+    // Clamp ?page= only once posts have loaded: before that totalPages is 1,
+    // and clamping would turn every deep link (e.g. ?page=3) into page 1.
+    if (loading || requestedPage === currentPage) {
       return;
     }
 
@@ -79,7 +81,7 @@ const Blog: React.FC = () => {
     }
 
     setSearchParams(nextParams, { replace: true });
-  }, [currentPage, requestedPage, searchParams, setSearchParams]);
+  }, [loading, currentPage, requestedPage, searchParams, setSearchParams]);
 
   function handlePageChange(pageNumber: number) {
     const nextParams = new URLSearchParams(searchParams);
