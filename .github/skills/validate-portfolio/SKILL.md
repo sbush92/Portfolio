@@ -1,7 +1,7 @@
 ---
 name: validate-portfolio
-description: 'Validate changes in this Portfolio repo. Use for deciding and running the right checks for frontend-only, backend-only, or repo-wide work, and for reporting known coverage gaps.'
-argument-hint: 'Describe what changed, for example: frontend only, backend API only, or full-stack blog flow'
+description: "Validate changes in this Portfolio repo. Use for deciding and running the right checks for frontend-only, backend-only, or repo-wide work, and for reporting known coverage gaps."
+argument-hint: "Describe what changed, for example: frontend only, backend API only, or full-stack blog flow"
 user-invocable: true
 ---
 

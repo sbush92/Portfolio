@@ -92,7 +92,9 @@ function extractPatchPaths(patchText) {
     return [];
   }
 
-  const matches = patchText.matchAll(/^\*\*\* (?:Add|Update|Delete) File: (.+)$/gm);
+  const matches = patchText.matchAll(
+    /^\*\*\* (?:Add|Update|Delete) File: (.+)$/gm,
+  );
   const paths = [];
 
   for (const match of matches) {
@@ -182,7 +184,9 @@ function classifyValidationScope(relativePaths) {
       filePath === "frontend/vite.config.ts",
   );
 
-  const touchesBackend = relativePaths.some((filePath) => filePath.startsWith("backend/"));
+  const touchesBackend = relativePaths.some((filePath) =>
+    filePath.startsWith("backend/"),
+  );
   const touchesInfra = relativePaths.some((filePath) =>
     [
       "docker-compose.yml",
@@ -196,8 +200,21 @@ function classifyValidationScope(relativePaths) {
     return {
       scope: "repo-wide",
       commands: [
-        ["npx", ["eslint", "frontend/src", "--ext", ".ts,.tsx", "--config", "frontend/eslint.config.js"]],
-        ["npx", ["vite", "build", "frontend", "--config", "frontend/vite.config.ts"]],
+        [
+          "npx",
+          [
+            "eslint",
+            "frontend/src",
+            "--ext",
+            ".ts,.tsx",
+            "--config",
+            "frontend/eslint.config.js",
+          ],
+        ],
+        [
+          "npx",
+          ["vite", "build", "frontend", "--config", "frontend/vite.config.ts"],
+        ],
       ],
       note: "Repo-wide validation in this checkout falls back to direct frontend lint/build because the documented npm workspace scripts are not currently executable here, and there is no focused backend test suite.",
     };
@@ -207,15 +224,31 @@ function classifyValidationScope(relativePaths) {
     return {
       scope: "frontend-only",
       commands: [
-        ["npx", ["eslint", "frontend/src", "--ext", ".ts,.tsx", "--config", "frontend/eslint.config.js"]],
-        ["npx", ["vite", "build", "frontend", "--config", "frontend/vite.config.ts"]],
+        [
+          "npx",
+          [
+            "eslint",
+            "frontend/src",
+            "--ext",
+            ".ts,.tsx",
+            "--config",
+            "frontend/eslint.config.js",
+          ],
+        ],
+        [
+          "npx",
+          ["vite", "build", "frontend", "--config", "frontend/vite.config.ts"],
+        ],
       ],
     };
   }
 
   if (touchesBackend) {
     const backendChecks = relativePaths
-      .filter((filePath) => filePath.startsWith("backend/") && filePath.endsWith(".js"))
+      .filter(
+        (filePath) =>
+          filePath.startsWith("backend/") && filePath.endsWith(".js"),
+      )
       .map((filePath) => ["node", ["--check", filePath]]);
 
     return {
@@ -236,7 +269,9 @@ function buildSystemMessage(formattedFiles, validationScope, results) {
   }
 
   if (validationScope.scope === "non-code") {
-    parts.push("No repo validation command was required for the touched files.");
+    parts.push(
+      "No repo validation command was required for the touched files.",
+    );
   } else if (results.length > 0) {
     const failed = results.filter((result) => result.status !== 0);
 
@@ -270,7 +305,9 @@ function main() {
     return;
   }
 
-  const touchedFiles = uniqueExistingFiles(extractFilesFromInput(extractToolInput(payload)));
+  const touchedFiles = uniqueExistingFiles(
+    extractFilesFromInput(extractToolInput(payload)),
+  );
 
   if (touchedFiles.length === 0) {
     return;
@@ -280,7 +317,9 @@ function main() {
   const commandResults = [];
 
   if (formatTargets.length > 0) {
-    commandResults.push(runCommand("npx", ["prettier", "--write", ...formatTargets]));
+    commandResults.push(
+      runCommand("npx", ["prettier", "--write", ...formatTargets]),
+    );
   }
 
   const relativePaths = touchedFiles.map(toRelative);
@@ -291,13 +330,20 @@ function main() {
   }
 
   const failedResults = commandResults.filter((result) => result.status !== 0);
-  const systemMessage = buildSystemMessage(formatTargets, validationScope, commandResults);
+  const systemMessage = buildSystemMessage(
+    formatTargets,
+    validationScope,
+    commandResults,
+  );
   const response = { systemMessage };
 
   if (failedResults.length > 0) {
     response.decision = "block";
     response.stopReason = failedResults
-      .map((result) => `${result.command}: ${result.stderr || result.stdout || "failed"}`)
+      .map(
+        (result) =>
+          `${result.command}: ${result.stderr || result.stdout || "failed"}`,
+      )
       .join("\n");
   }
 
