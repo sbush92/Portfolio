@@ -19,7 +19,8 @@ const { cleanEnv } = require("../test-support/clean-env.cjs");
 const SETTINGS = ".claude/settings.json";
 const UNLOCK = "mv .claude/settings.json .claude/settings.json.off";
 
-// The Wiring table in docs/specs/hooks.md.
+// The Wiring table in docs/specs/hooks.md, plus agent-scope from
+// docs/specs/guardrails.md (hooks AC-1 amended to five hooks).
 const WIRING = [
   {
     event: "PreToolUse",
@@ -36,6 +37,12 @@ const WIRING = [
     timeout: 10,
   },
   { event: "PreToolUse", matcher: ["Bash"], hook: "merge-guard", timeout: 10 },
+  {
+    event: "PreToolUse",
+    matcher: ["Edit", "MultiEdit", "Write", "NotebookEdit"],
+    hook: "agent-scope",
+    timeout: 10,
+  },
   {
     event: "PostToolUse",
     matcher: ["Edit", "MultiEdit", "Write"],
@@ -72,7 +79,7 @@ function launch(hook, input, env) {
 }
 
 describe("hooks", () => {
-  it("AC-1: settings.json registers exactly the four hooks through the launcher", () => {
+  it("AC-1: settings.json registers exactly the five hooks through the launcher", () => {
     assert.ok(exists(SETTINGS), `${SETTINGS} is missing`);
     const actual = registered();
     assert.equal(actual.length, WIRING.length, "number of registered hooks");
@@ -141,7 +148,8 @@ describe("hooks", () => {
     });
 
     it("AC-9: with no node, the guards fail closed and name the unlock command", () => {
-      for (const hook of ["secrets-guard", "merge-guard"]) {
+      // agent-scope (docs/specs/guardrails.md) is a guard too.
+      for (const hook of ["secrets-guard", "merge-guard", "agent-scope"]) {
         const r = launch(hook, toolCall("Bash", { command: "ls" }), bare());
         assert.equal(r.status, 2, `${hook}: ${r.stderr}`);
         assert.match(
@@ -218,5 +226,26 @@ describe("hooks", () => {
     );
     assert.ok(row, "skills Results has no AC-8 row");
     assert.match(row.Result, /✅/);
+  });
+});
+
+describe("guardrails", () => {
+  it("AC-6: settings.json registers agent-scope as the fifth hook", () => {
+    const actual = registered();
+    assert.equal(actual.length, 5, "number of registered hooks");
+    const scope = actual.find((h) => h.command?.includes("run.sh agent-scope"));
+    assert.ok(scope, "agent-scope is not registered");
+    assert.equal(scope.event, "PreToolUse");
+    assert.deepEqual(scope.matcher, [
+      "Edit",
+      "MultiEdit",
+      "NotebookEdit",
+      "Write",
+    ]);
+    assert.equal(scope.timeout, 10);
+    assert.equal(
+      scope.command,
+      '"$CLAUDE_PROJECT_DIR"/.claude/hooks/run.sh agent-scope',
+    );
   });
 });
