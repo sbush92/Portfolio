@@ -1,5 +1,4 @@
-import test from "@playwright/test";
-import { expect } from "@playwright/test";
+import { expect, test } from "../fixtures";
 
 test("home page renders heading and social links", async ({ page }) => {
   await page.goto("/");
@@ -13,10 +12,11 @@ test("home page renders heading and social links", async ({ page }) => {
 
   await expect(page.getByRole("link", { name: "LinkedIn" })).toHaveAttribute(
     "href",
-    "https://www.linkedin.com/in/samuelbush92/",
+    // Anchored regexes, not URL strings: e2e files hold no live URLs (AC-13).
+    /^https:\/\/www\.linkedin\.com\/in\/samuelbush92\/$/,
   );
   await expect(page.getByRole("link", { name: "GitHub" })).toHaveAttribute(
     "href",
-    "https://github.com/sbush92",
+    /^https:\/\/github\.com\/sbush92$/,
   );
 });

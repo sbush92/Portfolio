@@ -7,6 +7,11 @@ export default defineConfig({
   use: {
     baseURL: "http://127.0.0.1:4173",
     trace: "on-first-retry",
+    // Only for machines whose preinstalled browser differs from the pinned
+    // Playwright build; CI installs the matching browser and leaves this unset.
+    launchOptions: process.env.PW_CHROMIUM_PATH
+      ? { executablePath: process.env.PW_CHROMIUM_PATH }
+      : {},
   },
   projects: [
     {

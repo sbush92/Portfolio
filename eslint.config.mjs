@@ -32,7 +32,12 @@ export default defineConfig([
   },
   tseslint.configs.recommended,
   {
-    files: ["scripts/**", "harness/**", "*.config.{js,mjs,ts}"],
+    files: [
+      "scripts/**",
+      "harness/**",
+      "test-support/**",
+      "*.config.{js,mjs,ts}",
+    ],
     languageOptions: { globals: globals.node },
   },
   {
@@ -42,6 +47,7 @@ export default defineConfig([
       "**/*.test.js",
       "**/*.spec.js",
       "harness/**/*.js",
+      "test-support/**/*.{js,cjs}",
     ],
     languageOptions: {
       globals: {

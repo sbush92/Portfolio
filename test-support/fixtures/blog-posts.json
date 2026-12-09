@@ -1,0 +1,67 @@
+[
+  {
+    "id": 1,
+    "title": "Post 1",
+    "content": "Getting started with Vite: a short fixture post used by tests."
+  },
+  {
+    "id": 2,
+    "title": "Post 2",
+    "content": "React 19 hooks in practice: a short fixture post used by tests."
+  },
+  {
+    "id": 3,
+    "title": "Post 3",
+    "content": "Theming with MUI: a short fixture post used by tests."
+  },
+  {
+    "id": 4,
+    "title": "Post 4",
+    "content": "Express 5 routing: a short fixture post used by tests."
+  },
+  {
+    "id": 5,
+    "title": "Post 5",
+    "content": "PostgreSQL basics: a short fixture post used by tests."
+  },
+  {
+    "id": 6,
+    "title": "Post 6",
+    "content": "Testing with node:test: a short fixture post used by tests."
+  },
+  {
+    "id": 7,
+    "title": "Post 7",
+    "content": "Playwright end to end: a short fixture post used by tests."
+  },
+  {
+    "id": 8,
+    "title": "Post 8",
+    "content": "Docker for side projects: a short fixture post used by tests."
+  },
+  {
+    "id": 9,
+    "title": "Post 9",
+    "content": "CI with GitHub Actions: a short fixture post used by tests."
+  },
+  {
+    "id": 10,
+    "title": "Post 10",
+    "content": "TypeScript tips: a short fixture post used by tests."
+  },
+  {
+    "id": 11,
+    "title": "Post 11",
+    "content": "Writing specs first: a short fixture post used by tests."
+  },
+  {
+    "id": 12,
+    "title": "Post 12",
+    "content": "Accessible navigation: a short fixture post used by tests."
+  },
+  {
+    "id": 13,
+    "title": "Post 13",
+    "content": "Deploying with Jenkins: a short fixture post used by tests."
+  }
+]

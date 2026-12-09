@@ -13,7 +13,7 @@ Run inside `frontend/`, or from the root with `--workspace frontend`:
 - `npm run lint` runs ESLint with this package's config (`eslint.config.js`).
 - `npm run typecheck` runs `tsc -b`, covering `tsconfig.app.json` (src) and `tsconfig.node.json` (vite config).
 
-There's no `test` script yet: Vitest unit tests come in Layer 4.
+- `npm test` runs Vitest (jsdom and React Testing Library) on `src/**/*.test.{ts,tsx}`. The network guard is loaded, and `fetch` is stubbed per test.
 
 ## Map
 
@@ -25,6 +25,10 @@ src/App.tsx           ThemeProvider + BrowserRouter + Header + routes + Footer
 src/AppRoutes.tsx     route table: / /about /work /blog /contact /code-of-conduct
 src/theme.ts          MUI theme: use it instead of hard-coded colours
 src/components/       one component per page, plus Header and Footer
+src/**/*.test.tsx    unit tests (Vitest), next to the code they test
+src/test/            test-only helpers and guard tests
+vitest.config.ts     jsdom, src tests only, network-guard setup file
+tsconfig.test.json   types for tests (node, JSON fixtures); app tsconfig excludes tests
 src/assets/           images imported by components (bundled by Vite)
 public/               static files copied as-is (portrait, PDF, manifest, CNAME)
 ```
@@ -33,7 +37,7 @@ public/               static files copied as-is (portrait, PDF, manifest, CNAME)
 
 - `Blog.tsx` fetches `import.meta.env.VITE_BLOG_API_ENDPOINT`, defaulting to `/api/blog`. If you change the blog API path, keep that variable working or update both together.
 - In development, `/api/*` only works when the backend runs on port 8080 (`node backend/app.js`).
-- Blog pagination comes from the `?page=` query parameter, at 6 posts per page.
+- Blog pagination comes from the `?page=` query parameter, at 6 posts per page. Out-of-range pages are clamped only after the posts load. Clamping earlier turned every deep link into page 1, which was fixed in `test-pyramid`.
 - `typescript` is an npm alias for TypeScript 6 (`@typescript/typescript6`).
 - Production serves this folder through nginx (`Dockerfile.front`), which currently copies source, not `dist/`. That's a known issue.
 
@@ -41,3 +45,4 @@ public/               static files copied as-is (portrait, PDF, manifest, CNAME)
 
 - [fast-feedback](../docs/specs/fast-feedback.md): lint and typecheck scripts in the check.
 - [project-memory](../docs/specs/project-memory.md): this file.
+- [test-pyramid](../docs/specs/test-pyramid.md): Vitest unit tests (Blog, routes) and the network guard.
