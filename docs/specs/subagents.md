@@ -1,5 +1,5 @@
 ---
-status: approved
+status: implemented
 phase: harness
 packages: [root]
 ---
@@ -87,10 +87,10 @@ The Limits table gains one row per agent `maxTurns` (where set: the agent file) 
 
 Recorded 2026-12-09 in a cloud session (Node 26.14.0, npm 11.21.3).
 
-| AC                 | Result                                                                                                                                    |
-| ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| AC-1 to AC-6, AC-8 | ✅ `harness/agents.test.js`: 7 pass; all 6 failed before the agent files and `AGENTS.md` changes existed. `npm run check` passes in 10.0s |
-| AC-7               | ⏳ pending: open `/agents` in an interactive Claude Code session on this branch or after merge                                            |
+| AC                 | Result                                                                                                                                                                                                                                                                                         |
+| ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| AC-1 to AC-6, AC-8 | ✅ `harness/agents.test.js`: 7 pass; all 6 failed before the agent files and `AGENTS.md` changes existed. `npm run check` passes in 10.0s                                                                                                                                                      |
+| AC-7               | ✅ 2026-12-09: after #160 was pushed, Claude Code 2.1.340 in the cloud session listed `planner`, `test-writer`, `implementer` and `reviewer` as agent types, with their descriptions and tools and no load error. Recorded from that evidence by the repo owner's decision (see `skills` spec) |
 
 Mutations, each turning exactly the named test red:
 

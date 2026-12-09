@@ -1,0 +1,52 @@
+---
+name: write-spec
+description: Use when a feature, fix or harness layer needs a spec before any code. Drafts docs/specs/<slug>.md from the template, adds the index row, and asks a human to approve.
+---
+
+# Write a spec
+
+## Read first
+
+- `docs/specs/README.md`: the workflow, acceptance-criteria rules and index.
+- `docs/specs/_template.md`: the sections every spec has.
+- `AGENTS.md` and the `AGENTS.md` of each package the work touches.
+- `docs/testing.md`: the test tiers a criterion can be proved in.
+- One recent spec as an example, such as `docs/specs/subagents.md`.
+
+## Steps
+
+1. Pick a short kebab-case slug. Check `docs/specs/` has no spec for it already; if one exists, update that instead.
+2. Copy `docs/specs/_template.md` to `docs/specs/<slug>.md`. Set the frontmatter to `status: draft`, the `phase` (`harness` or `feature`) and the `packages` it touches.
+3. Fill every section:
+   - **Problem**: what is wrong or missing today, and who it affects.
+   - **Scope**: In, and Out with where each excluded item goes instead.
+   - **Behaviour**: concrete names, routes, commands and values.
+   - **Acceptance criteria**: `AC-1` to `AC-n`, each Given / When / Then with an observable value, failure paths included, each ending in `Proof: <test file>` or `Live procedure`. Pick the lowest test tier that proves it.
+   - **Open questions**: each with the default used unless a human decides otherwise.
+   - **Dependencies** and an empty **Results**.
+4. Add a row to the index table in `docs/specs/README.md`: spec link, phase, packages, `draft`.
+5. Run `npm run check`. The specs harness test checks the frontmatter, the index row and the criteria format.
+6. Ask the human to approve. Show the criteria and each open question with its default. On approval, set `status: approved` in the frontmatter and the index, and add a dated line to Decisions saying who approved it.
+
+## Never
+
+- Set `status: approved` or `implemented` without a human's explicit approval in this conversation.
+- Renumber criteria. A dropped criterion is struck through, not reused.
+- Edit the acceptance criteria of an `approved` or `implemented` spec without the human agreeing.
+- Write tests or code before the spec is `approved`.
+
+## Stop and report if
+
+- The request is too vague to write observable criteria: ask the questions instead of guessing.
+- The work conflicts with the Boundaries or Dependency rules in `AGENTS.md`.
+- An existing spec already covers the work.
+
+## Report
+
+```
+Spec: docs/specs/<slug>.md (draft)
+Criteria: AC-1 … AC-n (n proved by tests, m live procedures)
+Open questions: <question — default>
+Commands run: npm run check → <result>
+Risks: <human setup the work will need (secrets, labels, settings), with the exact commands the human runs, or "none">
+```

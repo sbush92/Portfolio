@@ -19,12 +19,13 @@ Exists:
   - integration: Postgres 16 (`test:int`);
   - end-to-end: Playwright against local Vite (`test:e2e`).
 - Claude Code subagents in `.claude/agents/`: planner, test-writer, implementer, reviewer.
+- Claude Code skills in `.claude/skills/`: write-spec, open-pr, add-page, add-endpoint.
 
 Doesn't exist yet (planned):
 
-- Claude Code skills, hooks, sandbox and MCP config: Layers 6–10;
+- Claude Code hooks, sandbox and MCP config: Layers 7–10;
 - AI reviewer and required status checks: Layer 9;
-- monthly retro: Layer 11.
+- monthly retro and the `retro` skill: Layer 11.
 
 Known issues, each to fix in its own PR:
 
@@ -67,6 +68,7 @@ scripts/         repo scripts: check runner, hook installer
 docs/specs/      specs: one per feature or harness layer
 .githooks/       tracked git hooks (pre-commit runs npm run check)
 .claude/agents/  Claude Code subagents (planner, test-writer, implementer, reviewer)
+.claude/skills/  Claude Code skills (write-spec, open-pr, add-page, add-endpoint)
 .github/         CI workflows, dependabot, Copilot pointer files
 playwright/      e2e tests; import test/expect from playwright/fixtures.ts
 docs/testing.md  test tiers and rules
@@ -119,11 +121,11 @@ Every cap on an agent run, and where it is set:
 | `implementer` maxTurns                                     | 60     | `.claude/agents/implementer.md`     |
 | `reviewer` maxTurns                                        | 30     | `.claude/agents/reviewer.md`        |
 | Review rounds with blocking findings before asking a human | 2      | `AGENTS.md` (Subagents)             |
+| CI fix rounds before asking a human                        | 2      | `.claude/skills/open-pr/SKILL.md`   |
 
 Planned, each added to the table by its layer:
 
 - CI AI reviewer `--max-turns` and job timeout: Layer 9;
-- CI fix rounds (2) before asking a human: Layer 6;
 - stop-check hook blocks once: Layer 7.
 
 ## Subagents
@@ -149,7 +151,16 @@ The edit limits are instructions in each agent file plus the reviewer's check; a
 
 ## Skills
 
-Planned (Layer 6): write-spec, open-pr, retro, add-page, add-endpoint.
+Project skills live in `.claude/skills/<name>/SKILL.md` (spec: [skills](docs/specs/skills.md)). Use the skill whenever its task comes up:
+
+| Skill          | Use when                                                                |
+| -------------- | ----------------------------------------------------------------------- |
+| `write-spec`   | a feature, fix or harness layer needs a spec; a human approves it       |
+| `open-pr`      | a branch is ready and the human asked for a PR; at most 2 CI fix rounds |
+| `add-page`     | an approved spec adds a route-level page to the frontend                |
+| `add-endpoint` | an approved spec adds or changes an Express API route                   |
+
+Each has Read first, Steps, Never, Stop and report if, and Report sections. Every Report lists human-only steps under Risks, with the exact commands. `retro` comes with Layer 11.
 
 ## Hooks
 

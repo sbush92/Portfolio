@@ -41,4 +41,5 @@ Put a spec's tests in `describe("<spec-slug>")`, with each test named `it("AC-n:
 | [project-memory](project-memory.md) | harness | root, frontend, backend | implemented                         |
 | [specs-first](specs-first.md)       | harness | root                    | implemented                         |
 | [test-pyramid](test-pyramid.md)     | harness | root, frontend, backend | implemented                         |
-| [subagents](subagents.md)           | harness | root                    | approved (AC-7 pending after merge) |
+| [subagents](subagents.md)           | harness | root                    | implemented                         |
+| [skills](skills.md)                 | harness | root                    | approved (AC-8 pending after merge) |
