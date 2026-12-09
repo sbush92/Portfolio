@@ -1,5 +1,5 @@
 ---
-status: approved
+status: implemented
 phase: harness
 packages: [root, frontend, backend]
 ---
@@ -93,6 +93,7 @@ The pre-commit hook (`.githooks/pre-commit`, installed through `core.hooksPath` 
 - 2026-12-09: A separate repair PR (PR 0, #156) came first: lockfile, `master` triggers, Prettier.
 - 2026-12-09: `@typescript/native` was removed in PR 0 because it made `npm ci` unsatisfiable.
 - 2026-12-09: Frontend unit tests will use Vitest with React Testing Library (Layer 4). The backend and harness use `node:test`.
+- 2026-12-09: Implemented in #157. AC-11 recorded after merge in the `project-memory` and `specs-first` PR.
 - 2026-12-09: `check.yml` replaces `check_quality.yml`. The old file's `lint` and `test` jobs are covered by `check`.
 
 ## Dependencies
@@ -115,7 +116,7 @@ Recorded 2026-12-09 in a cloud session on Node 26.14.0 and npm 11.21.3, after a 
 | AC-8  | `harness/check-workflow.test.js`                                                  | ✅ 6 tests pass. Mutations (timeout 30, branch `main`, `npm install`) each turn one test red                                                                                                             |
 | AC-9  | `harness/node-pin.test.js`                                                        | ✅ 6 tests pass. Mutations (`.nvmrc` 24, `release.yml` `node-version: "22"`) each turn one test red                                                                                                      |
 | AC-10 | Repo copy at `.claude/worktrees/x` containing a syntax-broken `backend/broken.js` | ✅ check exit 0 in 8.0s; git shows nothing under `.claude/`                                                                                                                                              |
-| AC-11 | `check` job on the PR                                                             | ⏳ pending until after merge                                                                                                                                                                             |
+| AC-11 | `check` job on PR #157 (`4f65f7e`)                                                | ✅ passed: started 04:19:42Z, finished 04:20:19Z (37s job, including a clean `npm ci` on Node 26). All checks finished before the merge at 04:23:01Z                                                     |
 
 Found while implementing:
 

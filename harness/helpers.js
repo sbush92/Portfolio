@@ -32,7 +32,73 @@ function setupNodeSteps(workflow) {
     .filter((step) => /^actions\/setup-node@/.test(step.uses ?? ""));
 }
 
+function exists(relPath) {
+  return fs.existsSync(path.join(repoRoot, relPath));
+}
+
+/** Parse leading `---` YAML frontmatter. Returns {} when there is none. */
+function frontmatter(markdown) {
+  const match = /^---\n([\s\S]*?)\n---\n/.exec(markdown);
+  return match ? (YAML.parse(match[1]) ?? {}) : {};
+}
+
+/** The `## ` headings of a Markdown document, in order. */
+function h2Headings(markdown) {
+  return [...markdown.matchAll(/^## (.+)$/gm)].map((m) => m[1].trim());
+}
+
+/** Body of the `## <heading>` section (up to the next `## `), or null. */
+function section(markdown, heading) {
+  const lines = markdown.split("\n");
+  const start = lines.findIndex((line) => line.trim() === `## ${heading}`);
+  if (start === -1) return null;
+  const rest = lines.slice(start + 1);
+  const end = rest.findIndex((line) => /^## /.test(line));
+  return (end === -1 ? rest : rest.slice(0, end)).join("\n");
+}
+
+/** Rows of the first Markdown table in `text`, as objects keyed by header. */
+function table(text) {
+  const rows = text
+    .split("\n")
+    .filter((line) => /^\s*\|/.test(line))
+    .map((line) =>
+      line
+        .trim()
+        .replace(/^\||\|$/g, "")
+        .split("|")
+        .map((cell) => cell.trim()),
+    );
+  if (rows.length < 2) return [];
+  const [header, , ...body] = rows;
+  return body.map((cells) =>
+    Object.fromEntries(header.map((name, i) => [name, cells[i] ?? ""])),
+  );
+}
+
+/** Relative Markdown link targets (no scheme, no pure #anchor), fragment removed. */
+function relativeLinks(markdown) {
+  return [...markdown.matchAll(/\]\(([^)\s]+)\)/g)]
+    .map((m) => m[1])
+    .filter(
+      (href) => !/^[a-z][a-z0-9+.-]*:/i.test(href) && !href.startsWith("#"),
+    )
+    .map((href) => href.split("#")[0]);
+}
+
+/** Workspace folders listed in the root package.json. */
+function workspaces() {
+  return readJson("package.json").workspaces ?? [];
+}
+
 module.exports = {
+  exists,
+  frontmatter,
+  h2Headings,
+  section,
+  table,
+  relativeLinks,
+  workspaces,
   repoRoot,
   readText,
   readJson,
