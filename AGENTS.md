@@ -20,10 +20,11 @@ Exists:
   - end-to-end: Playwright against local Vite (`test:e2e`).
 - Claude Code subagents in `.claude/agents/`: planner, test-writer, implementer, reviewer.
 - Claude Code skills in `.claude/skills/`: write-spec, open-pr, add-page, add-endpoint.
+- Claude Code hooks in `.claude/settings.json` and `.claude/hooks/`: secrets guard, merge guard, after-edit, stop-check.
 
 Doesn't exist yet (planned):
 
-- Claude Code hooks, sandbox and MCP config: Layers 7–10;
+- Claude Code sandbox, permission rules and MCP config: Layers 8–10;
 - AI reviewer and required status checks: Layer 9;
 - monthly retro and the `retro` skill: Layer 11.
 
@@ -38,7 +39,7 @@ Run from the repo root on Node 26 (`.nvmrc`; `nvm install` reads it).
 
 - `npm install` installs all workspaces and points git at `.githooks/`, so the pre-commit hook runs the check.
 - `npm ci` does a clean install from the lockfile without changing it (CI, automated builds).
-- `npm run check` is **the one check**: format → lint → typecheck → test, stopping at the first failure (~8s warm).
+- `npm run check` is **the one check**: format → lint → typecheck → test, stopping at the first failure (~19s warm; the hook tests take about half).
 - `npm run format` fixes formatting with Prettier.
 - `npm run lint` runs root ESLint, then each workspace's `lint` script.
 - `npm test` runs root and harness tests (`node --test`), then each workspace's `test` script.
@@ -69,6 +70,7 @@ docs/specs/      specs: one per feature or harness layer
 .githooks/       tracked git hooks (pre-commit runs npm run check)
 .claude/agents/  Claude Code subagents (planner, test-writer, implementer, reviewer)
 .claude/skills/  Claude Code skills (write-spec, open-pr, add-page, add-endpoint)
+.claude/hooks/   Claude Code hooks and their launcher (run.sh); wired in .claude/settings.json
 .github/         CI workflows, dependabot, Copilot pointer files
 playwright/      e2e tests; import test/expect from playwright/fixtures.ts
 docs/testing.md  test tiers and rules
@@ -111,22 +113,26 @@ compose.test.yml local Postgres 16 for integration tests
 
 Every cap on an agent run, and where it is set:
 
-| Limit                                                      | Value  | Where set                           |
-| ---------------------------------------------------------- | ------ | ----------------------------------- |
-| CI `check` job timeout                                     | 10 min | `.github/workflows/check.yml`       |
-| CI `integration` job timeout                               | 10 min | `.github/workflows/integration.yml` |
-| CI `e2e` job timeout                                       | 15 min | `.github/workflows/e2e.yml`         |
-| `planner` maxTurns                                         | 30     | `.claude/agents/planner.md`         |
-| `test-writer` maxTurns                                     | 40     | `.claude/agents/test-writer.md`     |
-| `implementer` maxTurns                                     | 60     | `.claude/agents/implementer.md`     |
-| `reviewer` maxTurns                                        | 30     | `.claude/agents/reviewer.md`        |
-| Review rounds with blocking findings before asking a human | 2      | `AGENTS.md` (Subagents)             |
-| CI fix rounds before asking a human                        | 2      | `.claude/skills/open-pr/SKILL.md`   |
+| Limit                                                      | Value            | Where set                           |
+| ---------------------------------------------------------- | ---------------- | ----------------------------------- |
+| CI `check` job timeout                                     | 10 min           | `.github/workflows/check.yml`       |
+| CI `integration` job timeout                               | 10 min           | `.github/workflows/integration.yml` |
+| CI `e2e` job timeout                                       | 15 min           | `.github/workflows/e2e.yml`         |
+| `planner` maxTurns                                         | 30               | `.claude/agents/planner.md`         |
+| `test-writer` maxTurns                                     | 40               | `.claude/agents/test-writer.md`     |
+| `implementer` maxTurns                                     | 60               | `.claude/agents/implementer.md`     |
+| `reviewer` maxTurns                                        | 30               | `.claude/agents/reviewer.md`        |
+| Review rounds with blocking findings before asking a human | 2                | `AGENTS.md` (Subagents)             |
+| CI fix rounds before asking a human                        | 2                | `.claude/skills/open-pr/SKILL.md`   |
+| `stop-check` blocks when the check fails                   | 1 block per stop | `.claude/hooks/stop-check.cjs`      |
+| `secrets-guard` hook timeout                               | 10 s             | `.claude/settings.json`             |
+| `merge-guard` hook timeout                                 | 10 s             | `.claude/settings.json`             |
+| `after-edit` hook timeout                                  | 120 s            | `.claude/settings.json`             |
+| `stop-check` hook timeout                                  | 300 s            | `.claude/settings.json`             |
 
 Planned, each added to the table by its layer:
 
 - CI AI reviewer `--max-turns` and job timeout: Layer 9;
-- stop-check hook blocks once: Layer 7.
 
 ## Subagents
 
@@ -147,7 +153,7 @@ Rules for the main session:
 4. An agent that hits `maxTurns` gave partial output: report it and ask before going on.
 5. Verify every report yourself (run `npm run check`, read the diff). A report is a claim, not proof.
 
-The edit limits are instructions in each agent file plus the reviewer's check; a hook that blocks out-of-bounds edits comes in Layer 7.
+The edit limits are instructions in each agent file plus the reviewer's check. No hook enforces them yet: it isn't confirmed that hook input names the calling subagent, so this moves to Layer 10.
 
 ## Skills
 
@@ -164,7 +170,22 @@ Each has Read first, Steps, Never, Stop and report if, and Report sections. Ever
 
 ## Hooks
 
-Only the git pre-commit hook exists (`.githooks/pre-commit`). Claude Code hooks are planned (Layer 7): secrets guard, merge guard, after-edit, stop-check.
+Claude Code hooks are wired in `.claude/settings.json`. Each runs through `.claude/hooks/run.sh <hook>`, which finds Node 22+ itself (PATH, nvm and `.nvmrc`, fnm, then fixed folders). Spec: [hooks](docs/specs/hooks.md).
+
+| Hook            | When                                 | What it does                                                                                                                                    |
+| --------------- | ------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| `secrets-guard` | before Read, Edit, Write, Grep, Bash | Denies `.env` and `.env.*` files (not `.env.example`), including quoted, escaped, brace-expanded and dot-glob forms in Bash. Fails closed.      |
+| `merge-guard`   | before Bash                          | Denies merging, auto-merge, approving, pushes to `master`/`main`, force-pushes, the `migration-reviewed` label and `--no-verify`. Fails closed. |
+| `after-edit`    | after Edit, Write                    | Formats the file, then typechecks its package (TypeScript) or lints the file (JavaScript); reports `path:line:col CODE message`.                |
+| `stop-check`    | on Stop                              | With uncommitted changes, runs `npm run check`; on failure blocks the stop once, then allows it with a warning.                                 |
+
+If no Node 22+ is found, the two guards block **every** tool call. Install Node (`nvm install`), or unlock with:
+
+```
+mv .claude/settings.json .claude/settings.json.off
+```
+
+Hooks prevent accidents; they are not a security boundary. A command built at run time (`eval`, `$(printf …)`, a script that opens the file) gets past them. The sandbox and permission rules come in Layer 10. The git pre-commit hook (`.githooks/pre-commit`) still runs the check on every commit.
 
 ## Guardrails
 
