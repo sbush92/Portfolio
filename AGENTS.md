@@ -1,52 +1,141 @@
 # AGENTS
 
-## Purpose
+Working guide for AI agents (and humans) in this repository. `CLAUDE.md` imports this file. Package details are in [frontend/AGENTS.md](frontend/AGENTS.md) and [backend/AGENTS.md](backend/AGENTS.md). Specs are in [docs/specs/](docs/specs/README.md).
 
-- Use this file as the default working guide for changes in this repository.
-- Prefer existing project docs over inference: see [README.md](README.md) and [frontend/README.md](frontend/README.md).
+## Product
 
-## Repo Shape
+Samuel Bush's personal portfolio site (samuelbush.me). It's a single-page React app with Home, About, Work (project gallery), Blog (paginated posts from the API) and Contact pages, backed by a small Express API that reads blog posts from PostgreSQL. Production runs as two Docker images (nginx frontend, Node backend), built and deployed by Jenkins.
 
-- This is a split portfolio app with a React + TypeScript + Vite frontend in `frontend/` and an Express + PostgreSQL backend in `backend/`.
-- Frontend application code lives under `frontend/src/`.
-- Frontend routing is centralized in `frontend/src/AppRoutes.tsx`; shared page chrome is composed in `frontend/src/App.tsx`.
-- The backend entrypoint is `backend/app.js`.
-- Database access is centralized in `backend/db/index.js` via environment-backed `pg` client configuration.
-- Container deployment uses `docker-compose.yml`, `Dockerfile.front`, `backend/Dockerfile.back`, and the Jenkins pipeline in `Jenkinsfile`.
+## Status
+
+Exists:
+
+- npm workspaces `frontend` (React 19, Vite 8, MUI 9, TypeScript 6) and `backend` (Express 5, CommonJS, `pg`).
+- `npm run check`, the pre-commit hook and the CI `check` job.
+- Specs workflow in `docs/specs/`, with harness tests in `harness/`.
+- Backend route tests (`backend/test/`, `node:test`, fake database).
+
+Doesn't exist yet (planned):
+
+- frontend unit tests (Vitest with React Testing Library): Layer 4;
+- integration tests against a local Postgres: Layer 4;
+- browser end-to-end tests in CI: Layer 4. The Playwright workflow exists but is disabled on GitHub;
+- Claude Code subagents, skills, hooks, sandbox and MCP config: Layers 5–10;
+- AI reviewer and required status checks: Layer 9;
+- monthly retro: Layer 11.
+
+Known issues, each to fix in its own PR:
+
+- `Dockerfile.front` copies `frontend/` source, not the built `dist/`.
+- `backend/package-lock.json` is separate from the root lockfile because the backend image builds from `backend/`. Dependabot doesn't update it.
 
 ## Commands
 
-- Node is pinned in `.nvmrc` (26). Use it (`nvm use`) before installing.
-- `npm install`: install dependencies from the repo root. It also points git at `.githooks/` (pre-commit runs the check).
-- `npm ci`: clean install from the lockfile, without changing it (CI and automated builds).
-- `npm run check`: **the one check**: format → lint → typecheck → test, stopping at the first failure (~8s warm). Run it before every commit; the pre-commit hook runs it too. Spec: `docs/specs/fast-feedback.md`.
-- `npm run format`: fix formatting with Prettier.
-- `npm test`: root and harness tests (`node --test`), then each workspace's `test` script.
-- `npm run lint`: root ESLint, then each workspace's `lint` script.
-- `npm start`: Vite frontend dev server only (not the backend).
-- `npm run build`: production frontend build.
-- `npm run test:pw`: Playwright browser tests (local Vite; CI workflow currently disabled).
+Run from the repo root on Node 26 (`.nvmrc`; `nvm install` reads it).
 
-## Working Rules
+- `npm install` installs all workspaces and points git at `.githooks/`, so the pre-commit hook runs the check.
+- `npm ci` does a clean install from the lockfile without changing it (CI, automated builds).
+- `npm run check` is **the one check**: format → lint → typecheck → test, stopping at the first failure (~8s warm).
+- `npm run format` fixes formatting with Prettier.
+- `npm run lint` runs root ESLint, then each workspace's `lint` script.
+- `npm test` runs root and harness tests (`node --test`), then each workspace's `test` script.
+- `npm start` starts the Vite dev server for the frontend only (http://localhost:5173).
+- `npm run build` builds the frontend for production (`tsc -b`, then `vite build`).
+- `npm run preview` serves the production build locally.
+- `npm run test:pw` runs the Playwright browser tests against local Vite.
+- `node backend/app.js` starts the API on port 8080. It needs `backend/.env` and a reachable Postgres.
 
-- Never skip the pre-commit hook with `--no-verify`. If the check fails, fix the step it names.
-- A new npm workspace joins the check automatically: list it in the root `package.json` `workspaces` and give it `lint`, `typecheck` and `test` scripts as needed. Run `npm install` after adding it.
+## Architecture
 
-- Prefer root npm scripts instead of invoking toolchains directly unless you are debugging a script failure.
-- Keep frontend changes inside `frontend/src/` unless the task explicitly requires static assets or Vite config updates.
-- Keep backend changes close to `backend/app.js` and `backend/db/index.js`; do not add new API structure unless the task needs it.
-- Preserve the existing React style: function components, route-level components under `frontend/src/components/`, and theme wiring through MUI's `ThemeProvider`.
-- Preserve the existing backend style: CommonJS modules and direct Express route handlers.
+```
+frontend/        React SPA (ESM, TypeScript). See frontend/AGENTS.md.
+  src/App.tsx        page chrome: ThemeProvider, router, Header, Footer
+  src/AppRoutes.tsx  every route
+  src/components/    one component per page, plus Header/Footer
+backend/         Express API (CommonJS). See backend/AGENTS.md.
+  app.js             entry point: real db client + createApp, listens on 8080
+  createApp.js       all routes; takes the db client as a parameter
+  db/index.js        pg client configured from backend/.env
+harness/         tests of the harness configuration itself (node:test)
+scripts/         repo scripts: check runner, hook installer
+docs/specs/      specs: one per feature or harness layer
+.githooks/       tracked git hooks (pre-commit runs npm run check)
+.github/         CI workflows, dependabot, Copilot pointer files
+playwright/      browser tests (local Vite)
+```
 
-## Pitfalls
+## Dependency rules
 
-- `npm start` only starts the Vite frontend. It does not start the Express backend.
-- `e2e-spec.js` is a narrow `node:test` + jsdom smoke test of an inline copy of old menu code, not the app. Backend route tests live in `backend/test/` and inject a fake database. Nothing tests the live frontend-backend integration.
-- `backend/routes/blog.js` is currently empty, so backend behavior is owned by `backend/app.js` unless that changes in the task.
-- Backend database access depends on environment variables loaded from `backend/.env`.
+- `frontend` and `backend` never import each other. They talk only over HTTP: the frontend calls `/api/*`, which Vite proxies in development to `http://localhost:8080` with the `/api` prefix stripped.
+- Backend routes get the database through `createApp(db)`. Only `app.js` requires `db/index.js`, so tests inject a fake.
+- `harness/` and `scripts/` may read any file, but app code never imports them.
 
-## Validation
+## Conventions
 
-- Run `npm run check` for every change. It must pass before you commit.
-- For changes to shipped frontend behaviour, also run `npm run build`.
-- Call out what the check doesn't cover: there are no frontend unit tests yet, and no frontend-backend integration tests.
+- **Frontend:** function components; route-level components live in `frontend/src/components/` and are registered in `AppRoutes.tsx`; colours and typography come from the MUI theme in `theme.ts`.
+- **Backend:** CommonJS, with route handlers written directly in `createApp.js`.
+- **Formatting:** Prettier defaults; `npm run format` fixes it.
+- **Tests:** each spec's tests are named `describe("<spec-slug>")` with `it("AC-n: …")`, so `grep "AC-3:"` finds the proof.
+- **Commits:** a short prefix such as `feat:`, `fix:`, `chore(deps):` or `docs:`. Stage named files; never `git commit -a`.
+
+## Definition of done
+
+1. An `approved` spec exists in `docs/specs/` (see [the workflow](docs/specs/README.md)).
+2. Every acceptance criterion has a passing `AC-n:` test, or a recorded live-procedure result.
+3. `npm run check` passes; for shipped frontend changes, `npm run build` passes too.
+4. No secrets in code, logs or commits.
+5. This file, the package `AGENTS.md` files and the spec index are updated.
+6. The report or PR lists the commands run with their results, any skipped checks, and any steps a human must do (under Risks).
+
+## Boundaries
+
+- Never read, print or edit `.env` files (`backend/.env` holds database credentials).
+- Never touch production: the GHCR images, the Jenkins deploy server, the live site, or the `gh-pages` branch.
+- Never skip the pre-commit hook (`--no-verify`). Fix the step it names.
+- No destructive git (force-push, history rewrites, branch deletion, `reset --hard` on shared work) without approval.
+- Never merge, approve PRs, enable auto-merge, or push to `master`. A human merges.
+- Commit, push and open PRs only when asked.
+
+## Limits
+
+Every cap on an agent run, and where it is set:
+
+| Limit                     | Value  | Where set                          |
+| ------------------------- | ------ | ---------------------------------- |
+| CI `check` job timeout    | 10 min | `.github/workflows/check.yml`      |
+| Playwright CI job timeout | 20 min | `.github/workflows/playwright.yml` |
+
+Planned, each added to the table by its layer:
+
+- subagent `maxTurns`: Layer 5;
+- CI AI reviewer `--max-turns` and job timeout: Layer 9;
+- review rounds (2) and CI fix rounds (2) before asking a human: Layers 5 and 6;
+- stop-check hook blocks once: Layer 7.
+
+## Subagents
+
+Planned (Layer 5): planner, test-writer, implementer, reviewer.
+
+## Skills
+
+Planned (Layer 6): write-spec, open-pr, retro, add-page, add-endpoint.
+
+## Hooks
+
+Only the git pre-commit hook exists (`.githooks/pre-commit`). Claude Code hooks are planned (Layer 7): secrets guard, merge guard, after-edit, stop-check.
+
+## Guardrails
+
+Planned (Layer 10): sandbox, permission rules, credential scan.
+
+## Connected tools
+
+Planned (Layer 8): read-only GitHub and Playwright MCP servers.
+
+## Pull requests
+
+Use the template in `.github/pull_request_template.md`. CI runs `check` (and CodeQL). The AI reviewer and required checks are planned (Layer 9). A human merges, only after every check has finished.
+
+## Learning loop
+
+Planned (Layer 11): monthly retro.

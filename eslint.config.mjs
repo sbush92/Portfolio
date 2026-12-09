@@ -53,10 +53,4 @@ export default defineConfig([
       "@typescript-eslint/no-require-imports": "off",
     },
   },
-  {
-    // Copilot hook scripts: CommonJS on Node.
-    files: [".github/**/*.js"],
-    languageOptions: { sourceType: "commonjs", globals: globals.node },
-    rules: { "@typescript-eslint/no-require-imports": "off" },
-  },
 ]);

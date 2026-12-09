@@ -7,19 +7,9 @@ agent: "agent"
 
 # Portfolio PR Validation Summary
 
-Use the repository skill [validate-portfolio](../skills/validate-portfolio/SKILL.md) to choose the right validation scope and checks for the described changes.
+Follow the Definition of done and Pull requests sections in [AGENTS.md](../../AGENTS.md), and fill in [pull_request_template.md](../pull_request_template.md).
 
-Follow the repo expectations in [AGENTS.md](../../AGENTS.md) and align the output with the review intent in [pull_request_template.md](../pull_request_template.md).
-
-## What To Do
-
-1. Determine whether the changes are frontend-only, backend-only, or repo-wide.
-2. Run or summarize the right validation steps for that scope.
-3. State clearly when coverage is partial, especially for backend-only work or frontend-backend integration.
-
-## Output Format
-
-Produce a concise PR-ready section using exactly these headings:
+Produce a concise PR-ready section with these headings:
 
 ```md
 ## Validation scope
@@ -31,4 +21,4 @@ Produce a concise PR-ready section using exactly these headings:
 ## Coverage gaps
 ```
 
-Keep it brief, concrete, and tied to commands or editor validations actually performed.
+List only commands you actually ran (normally `npm run check`, plus `npm run build` for UI changes), with their results.

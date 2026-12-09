@@ -1,0 +1,42 @@
+# Specs
+
+Every feature and harness layer starts as a spec. Its acceptance criteria become tests, and the tests drive the code. **Only `approved` specs are implemented.**
+
+## Workflow
+
+1. Copy [\_template.md](_template.md) to `docs/specs/<slug>.md` (lowercase, hyphenated), with `status: draft`.
+2. Draft it. Every open question gets a default answer.
+3. A human approves it. Set `status: approved` and add a dated line under Decisions. Add the spec to the index below.
+4. Write failing tests, one per criterion (see Test naming), and show that they fail.
+5. Implement until `npm run check` passes.
+6. Set `status: implemented` and record live-procedure results in the spec's Results section. If a live procedure can only run after merge, keep `approved` and mark the index row "approved (AC-n pending after merge)" until the result is in.
+
+## Acceptance criteria
+
+- Number them `AC-1`, `AC-2`, … in order. Never renumber: strike through a dropped criterion (`~~AC-4~~`) instead of reusing its number.
+- Write each as a `- **AC-n:**` bullet in Given / When / Then form, with an observable value: an exit code, an output line, a status code, a rendered text.
+- Cover failure paths, not only the happy path.
+- End each criterion with either:
+  - `Proof: <test file>` in backticks: the test that proves it; or
+  - `Live procedure`: something only a human or a live system can check (a CI run, a GitHub setting). Give the exact commands and the expected output. The results go in Results.
+
+## Test naming
+
+Put a spec's tests in `describe("<spec-slug>")`, with each test named `it("AC-n: …")`. Then `grep -rn "AC-3:"` finds the proof, and the harness test (`harness/specs.test.js`) checks that each named proof file contains its `AC-n:` and the slug.
+
+## Statuses
+
+| Status        | Meaning                                                    |
+| ------------- | ---------------------------------------------------------- |
+| `draft`       | Being written; not to be implemented.                      |
+| `approved`    | A human approved it (dated under Decisions). Implement it. |
+| `implemented` | Every criterion is proven by a test or a recorded result.  |
+| `superseded`  | Replaced. Say by which spec at the top.                    |
+
+## Index
+
+| Spec                                | Phase   | Packages                | Status      |
+| ----------------------------------- | ------- | ----------------------- | ----------- |
+| [fast-feedback](fast-feedback.md)   | harness | root, frontend, backend | implemented |
+| [project-memory](project-memory.md) | harness | root, frontend, backend | implemented |
+| [specs-first](specs-first.md)       | harness | root                    | implemented |

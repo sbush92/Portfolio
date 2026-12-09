@@ -6,10 +6,7 @@ applyTo: "backend/**/*.js"
 
 # Portfolio Backend Instructions
 
-- Keep backend changes close to `backend/app.js` and `backend/db/index.js` unless the task clearly benefits from extracting a new module.
-- Preserve the current backend style: CommonJS modules, direct Express route handlers, and straightforward request/response flow.
-- Database access is centralized in `backend/db/index.js` and depends on environment variables loaded from `backend/.env`.
-- `backend/routes/blog.js` is currently empty. Do not assume it is wired into the app without checking first.
-- Frontend development expects the Vite proxy in `frontend/vite.config.ts`: `/api/*` requests are proxied to port `8080` and rewritten to backend paths. If you change backend routes, coordinate the frontend endpoint path or env config.
-- There is no meaningful backend test script today. For backend-only work, run `node --check` on the touched backend JavaScript files, keep changes small, and explicitly call out missing automated coverage.
-- If a backend change affects shipped behavior across the app, pair the frontend lint/build commands with the backend syntax check, while noting that this still does not exercise live frontend-backend integration.
+The single source for backend work is [backend/AGENTS.md](../../backend/AGENTS.md): commands, file map, gotchas and specs. The repo-wide rules are in the root [AGENTS.md](../../AGENTS.md).
+
+- Validate every change with `npm run check` from the repo root.
+- Never read `backend/.env`.
