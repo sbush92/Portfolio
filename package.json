@@ -9,18 +9,21 @@
     "backend"
   ],
   "scripts": {
+    "check": "node scripts/check.mjs",
+    "prepare": "node scripts/install-hooks.mjs",
     "start": "npm run dev",
     "dev": "npm run dev --workspace frontend",
     "build": "npm run build --workspace frontend",
     "preview": "npm run preview --workspace frontend",
-    "test": "node --test e2e-spec.js",
+    "test": "npm run test:root && npm test --workspaces --if-present",
     "test:pw": "node ./node_modules/playwright/cli.js test",
     "playwright": "node ./node_modules/playwright/cli.js test",
     "ci": "npm run build && npm test && npm test:pw",
-    "lint": "npm run lint --workspace frontend",
+    "lint": "eslint . && npm run lint --workspaces --if-present",
     "format": "prettier . --write",
     "format:check": "prettier . --check",
-    "e2e": "cypress open"
+    "e2e": "cypress open",
+    "test:root": "node --test e2e-spec.js \"harness/**/*.test.js\""
   },
   "repository": {
     "type": "git",
@@ -42,11 +45,15 @@
     "jsdom": "^31.0.1",
     "prettier": "^3.10.1",
     "selenium": "^2.20.0",
-    "typescript-eslint": "^8.73.0"
+    "typescript-eslint": "^8.73.0",
+    "yaml": "^2.9.1"
   },
   "dependencies": {
     "@ionic-native/in-app-browser": "^5.36.0",
     "cordova-plugin-inappbrowser": "^7.0.0",
     "pg": "^8.20.0"
+  },
+  "engines": {
+    "node": ">=26 <27"
   }
 }

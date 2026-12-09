@@ -3,3 +3,4 @@ node_modules/
 *.exe
 playwright-report/
 test-results/
+.claude/worktrees/
