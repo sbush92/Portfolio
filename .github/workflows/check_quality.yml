@@ -3,11 +3,11 @@ name: Quality Checks
 on:
   push:
     branches:
-      - main
+      - master
       - gh-pages
   pull_request:
     branches:
-      - main
+      - master
       - gh-pages
   workflow_dispatch:
 

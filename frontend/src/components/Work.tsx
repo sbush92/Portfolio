@@ -36,10 +36,7 @@ const Work: React.FC = () => (
       </div>
       <div className="item">
         <img src="src/assets/projects/Graduate_Project.jpg" alt="Project" />
-        <a
-          href="files/Graduate_Project.pdf"
-          className="btn-light"
-        >
+        <a href="files/Graduate_Project.pdf" className="btn-light">
           <VisibilityIcon style={{ verticalAlign: "middle" }} /> Sentiment
           Analysis with CUDA
         </a>

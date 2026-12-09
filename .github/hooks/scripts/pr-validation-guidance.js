@@ -39,9 +39,8 @@ function main() {
   }
 
   const promptText = extractPromptText(payload).toLowerCase();
-  const shouldGuide = /(pull request|\bpr\b|review|validation|validate|checks?)/.test(
-    promptText,
-  );
+  const shouldGuide =
+    /(pull request|\bpr\b|review|validation|validate|checks?)/.test(promptText);
 
   if (!shouldGuide) {
     return;

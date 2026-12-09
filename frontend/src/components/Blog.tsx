@@ -17,7 +17,8 @@ const Blog: React.FC = () => {
   const [error, setError] = useState<string | null>(null);
 
   const parsedPage = Number(searchParams.get("page") ?? "1");
-  const requestedPage = Number.isFinite(parsedPage) && parsedPage > 0 ? parsedPage : 1;
+  const requestedPage =
+    Number.isFinite(parsedPage) && parsedPage > 0 ? parsedPage : 1;
   const totalPages = Math.max(1, Math.ceil(blogPosts.length / POSTS_PER_PAGE));
   const currentPage = Math.min(requestedPage, totalPages);
   const startIndex = (currentPage - 1) * POSTS_PER_PAGE;
@@ -104,7 +105,9 @@ const Blog: React.FC = () => {
       {loading ? (
         <p className="blog-status">Loading blog posts...</p>
       ) : error ? (
-        <p className="blog-status blog-status-error">Error loading blog posts: {error}</p>
+        <p className="blog-status blog-status-error">
+          Error loading blog posts: {error}
+        </p>
       ) : visiblePosts.length === 0 ? (
         <p className="blog-status">No blog posts are available yet.</p>
       ) : (
@@ -130,7 +133,9 @@ const Blog: React.FC = () => {
                 <button
                   key={pageNumber}
                   type="button"
-                  className={pageNumber === currentPage ? "is-active" : undefined}
+                  className={
+                    pageNumber === currentPage ? "is-active" : undefined
+                  }
                   aria-current={pageNumber === currentPage ? "page" : undefined}
                   onClick={() => handlePageChange(pageNumber)}
                 >

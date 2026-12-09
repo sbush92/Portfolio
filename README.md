@@ -28,6 +28,7 @@ A modern portfolio application with a React + Vite frontend and a Node/Express b
    ```
 
 2. Install workspace dependencies:
+
    ```sh
    npm install
    ```
