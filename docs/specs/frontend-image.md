@@ -1,5 +1,5 @@
 ---
-status: approved
+status: implemented
 phase: feature
 packages: [root, frontend]
 ---
@@ -72,3 +72,12 @@ Out:
 - None.
 
 ## Results
+
+Run on 2026-12-10 at `3902575` (this spec's per-request nginx lookup), on Sam's machine with Docker Desktop (Windows `docker.exe`, WSL checkout):
+
+- **AC-6** (05:04 UTC): pass. The build exits 0. `ls /usr/share/nginx/html` lists `CNAME assets files img index.html manifest.json robots.txt`, with no `src` or `package.json`.
+- **AC-7** (05:05 UTC): pass. `grep -c '/assets/index-'` prints `2`, and `/blog` returns `200`.
+- **AC-8** (05:05 UTC): pass. With `const x: number = "a";` appended to `frontend/src/main.tsx`, `docker build` exits 1 at `RUN npm run build --workspace frontend` with `error TS2322`.
+- **AC-9** (05:05 UTC): pass. With no backend, `/api/blog` returns `502` and `docker ps` shows `Up 10 seconds`.
+- Extra check: with a stub `backend` (`python -m http.server 8080`) on a user-defined network, `/api/blog?page=2` reached it as `GET /blog?page=2`. Docker DNS resolved the name, `/api` was stripped and the query string was kept.
+- Earlier, at the same commit as master's #175 config: nginx exited at startup with `host not found in upstream "backend"` when no backend ran. That led to the per-request lookup.
