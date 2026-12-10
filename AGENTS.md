@@ -33,6 +33,7 @@ Run from the repo root on Node 26 (`.nvmrc`; `nvm install` reads it).
 
 - `npm install` installs all workspaces and points git at `.githooks/`, so the pre-commit hook runs the check.
 - `npm ci` does a clean install from the lockfile without changing it (CI, automated builds).
+- A change to any `package.json` commits the matching `package-lock.json` (run `npm install` from the root), and `npm ci` must succeed with it.
 - `npm run check` is **the one check**: format → lint → typecheck → test, stopping at the first failure (~19s warm; the hook tests take about half).
 - `npm run format` fixes formatting with Prettier.
 - `npm run lint` runs root ESLint, then each workspace's `lint` script.
