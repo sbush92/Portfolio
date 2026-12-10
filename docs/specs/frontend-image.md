@@ -1,0 +1,107 @@
+---
+status: approved
+phase: feature
+packages: [root, frontend]
+---
+
+# Frontend image: serve the Vite build
+
+## Problem
+
+`Dockerfile.front` copies `frontend/` source into `nginx:alpine` as is. nginx then serves `frontend/index.html`, which loads `/src/main.tsx`: TypeScript and JSX that a browser can't run, with bare imports such as `react` that nothing resolves. So the production image (`ghcr.io/sbush92/portfolio`) can't render the site. Two more gaps sit behind that one. nginx's default config answers a deep link such as `/blog?page=2` with 404, because only `index.html` exists. And the frontend calls `/api/blog` on its own origin, but nothing in the image forwards `/api` to the backend, so the Blog page can't load posts even once the app runs. This is part 1 of issue #174.
+
+## Scope
+
+In:
+
+- `Dockerfile.front`: a multi-stage build. A Node stage runs `npm ci` and the frontend build; the nginx stage copies only `frontend/dist/`.
+- `nginx/default.conf` (new): SPA fallback to `index.html`, and a `/api/` proxy to the backend service.
+- `.dockerignore` (new, repo root): keeps `node_modules`, `dist`, `.git` and `.env` files out of the build context.
+- `harness/frontend-image.test.js` (new): static checks on the three files above.
+- `AGENTS.md` and `frontend/AGENTS.md`: drop the known issue and describe the new image.
+
+Out:
+
+- `backend/package-lock.json` drift (#174 part 2): its own spec and PR.
+- Building or smoke-testing the image in CI: a later spec if wanted. Today Jenkins is the only thing that builds images.
+- Any change to `Jenkinsfile`, `docker-compose.yml`, the backend image, GHCR or the deploy server. Jenkins already runs `docker build -f Dockerfile.front .` from the repo root, so no pipeline change is needed.
+- TLS, caching headers and compression tuning in nginx: later, if wanted.
+
+## Behaviour
+
+`Dockerfile.front`:
+
+```dockerfile
+# Build stage
+FROM node:26-alpine AS build
+WORKDIR /app
+COPY package.json package-lock.json ./
+COPY frontend/package.json frontend/
+COPY backend/package.json backend/
+RUN npm ci --workspace frontend --include-workspace-root=false --ignore-scripts
+COPY test-support/fixtures/ test-support/fixtures/
+COPY frontend/ frontend/
+RUN npm run build --workspace frontend
+
+# Serve stage
+FROM nginx:alpine
+RUN rm -rf /usr/share/nginx/html/*
+COPY nginx/default.conf /etc/nginx/conf.d/default.conf
+COPY --from=build /app/frontend/dist/ /usr/share/nginx/html/
+EXPOSE 80
+```
+
+- The build stage uses Node 26, matching `.nvmrc`, and installs from the root `package-lock.json` (the only lockfile the frontend has). `backend/package.json` is copied only because npm needs every workspace manifest to read the lockfile. `--ignore-scripts` skips the root `prepare` script, which installs git hooks. `test-support/fixtures/` is copied because `npm run build` starts with `tsc -b`, which also typechecks the tests (`tsconfig.test.json`), and `Blog.test.tsx` imports `blog-posts.json`. The fixture never reaches the final image.
+- These steps were dry-run outside Docker on 2026-12-10 (same files, same commands): the build produced `dist/index.html` loading `/assets/index-<hash>.js`. Without the fixture copy, `tsc -b` failed with TS2307.
+- The final image holds nginx, `nginx/default.conf` and the contents of `frontend/dist/`: `index.html`, `assets/` and everything from `frontend/public/`. No `src/`, `node_modules` or `package.json`.
+
+`nginx/default.conf`:
+
+```nginx
+server {
+    listen 80;
+    root /usr/share/nginx/html;
+
+    location /api/ {
+        proxy_pass http://backend:8080/;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    }
+
+    location / {
+        try_files $uri $uri/ /index.html;
+    }
+}
+```
+
+- `proxy_pass` with a trailing `/` strips the `/api` prefix, matching the Vite dev proxy (`/api/blog` → backend `/blog`). `backend` is the service name in `docker-compose.yml`, on the shared `appnet` network.
+- Any other path that isn't a file serves `index.html`, so React Router handles `/about`, `/work`, `/blog?page=2`, `/contact` and `/code-of-conduct`. A missing asset under `/assets/` also falls back to `index.html` (default nginx SPA behaviour; see Open questions).
+
+`.dockerignore` (repo root) lists at least: `**/node_modules`, `frontend/dist`, `.git`, `**/.env`, `**/.env.*`, `playwright-report`, `test-results`. The backend image builds from the `./backend` context, so this file doesn't affect it.
+
+## Acceptance criteria
+
+- **AC-1:** Given `Dockerfile.front`, when it is parsed, then it has a stage `FROM node:26-alpine AS build` that runs `npm ci` and `npm run build --workspace frontend`, and the last stage is `FROM nginx:alpine`. Proof: `harness/frontend-image.test.js`
+- **AC-2:** Given `Dockerfile.front`, when its final stage is parsed, then it copies `/app/frontend/dist/` from the `build` stage into `/usr/share/nginx/html/`, and no `COPY` in that stage has `frontend/` (source) as its local source. Proof: `harness/frontend-image.test.js`
+- **AC-3:** Given the Node version in `Dockerfile.front` and in `.nvmrc`, when they are compared, then the major versions are equal, so the image builds on the version the check runs on. Proof: `harness/frontend-image.test.js`
+- **AC-4:** Given `nginx/default.conf`, when it is parsed, then `location /` has `try_files $uri $uri/ /index.html`, and `Dockerfile.front` copies the file to `/etc/nginx/conf.d/default.conf`. Proof: `harness/frontend-image.test.js`
+- **AC-5:** Given `nginx/default.conf`, when it is parsed, then `location /api/` has `proxy_pass http://backend:8080/` (trailing slash, so the prefix is stripped), and `backend` is a service in `docker-compose.yml` listening on 8080. Proof: `harness/frontend-image.test.js`
+- **AC-6:** Given the root `.dockerignore`, when it is read, then it excludes `node_modules`, `frontend/dist`, `.git` and `.env` files. Proof: `harness/frontend-image.test.js`
+- **AC-7:** Given a machine with Docker, when a human runs `docker build -t portfolio-front:test -f Dockerfile.front .` then `docker run --rm -d -p 8088:80 --name pf portfolio-front:test`, then `curl -s http://localhost:8088/` returns HTML containing `<script type="module"` and a `/assets/` script path (not `/src/main.tsx`), `curl -s -o /dev/null -w '%{http_code}' http://localhost:8088/blog?page=2` prints `200`, and `docker exec pf ls /usr/share/nginx/html` lists no `src`. Clean up with `docker rm -f pf`. Live procedure.
+- **AC-8:** Given the deployed site after a human runs the Jenkins pipeline, when they open https://samuelbush.me/blog, then the page renders and lists posts from the API. Live procedure.
+
+## Open questions
+
+- Should nginx proxy `/api/` to the backend, or should the frontend be built with `VITE_BLOG_API_ENDPOINT` pointing at the backend's port 8080? Default: proxy in nginx. It keeps one origin (no CORS) and matches the dev proxy. The backend's port 8080 stays published in `docker-compose.yml`; closing it is out of scope.
+- Should a missing `/assets/*.js` return 404 instead of `index.html`? Default: no, keep plain `try_files` for now. A stale-asset 404 is a nicer failure, but it's tuning, not a fix.
+- Should CI build the image on each PR? Default: no, out of scope here (see Scope). AC-7 is a live procedure instead.
+
+## Decisions
+
+- 2026-12-10: Sam approved the spec as drafted, including the nginx `/api/` proxy and the open-question defaults.
+
+## Dependencies
+
+- None. Part 2 of #174 (backend lockfile) is independent.
+
+## Results

@@ -1,0 +1,10 @@
+# Build context for Dockerfile.front (repo root). Spec: docs/specs/frontend-image.md
+**/node_modules
+frontend/dist
+.git
+**/.env
+**/.env.*
+!**/.env.example
+playwright-report
+test-results
+.claude/worktrees
