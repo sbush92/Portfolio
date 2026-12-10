@@ -48,3 +48,4 @@ Put a spec's tests in `describe("<spec-slug>")`, with each test named `it("AC-n:
 | [pr-loop](pr-loop.md)                 | harness | root                    | approved (AC-9, AC-10 pending after merge) |
 | [guardrails](guardrails.md)           | harness | root                    | approved (AC-11, AC-13 pending)            |
 | [learning-loop](learning-loop.md)     | harness | root                    | approved (AC-13 pending after merge)       |
+| [frontend-image](frontend-image.md)   | feature | root, frontend          | approved (AC-6 to AC-8 pending)            |

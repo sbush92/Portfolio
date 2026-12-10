@@ -26,9 +26,8 @@ Exists:
 - PR loop: the AI review workflow (`ai-review.yml`), `.github/CODEOWNERS` and the `master` ruleset file in `.github/rulesets/`.
 - Learning loop: the `retro:collect` script, the monthly retro workflow, the `retro` skill and the lessons log in `docs/retros/`.
 
-Known issues, each to fix in its own PR:
+Known issue, to fix in its own PR:
 
-- `Dockerfile.front` copies `frontend/` source, not the built `dist/`.
 - `backend/package-lock.json` is separate from the root lockfile because the backend image builds from `backend/`. Dependabot doesn't update it.
 
 ## Commands
@@ -76,6 +75,10 @@ playwright/      e2e tests; import test/expect from playwright/fixtures.ts
 docs/testing.md  test tiers and rules
 docs/retros/     monthly retros and the lessons log
 compose.test.yml local Postgres 16 for integration tests
+Dockerfile.front production frontend image: Node builds frontend/dist, nginx serves it
+nginx/default.conf  nginx config: SPA fallback, /api/ proxy to the backend service
+.dockerignore    keeps node_modules, dist, .git and .env files out of image builds
+docker-compose.yml production compose file (frontend + backend images)
 .mcp.json        read-only MCP servers (GitHub, Playwright)
 ```
 
