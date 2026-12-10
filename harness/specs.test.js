@@ -31,12 +31,16 @@ const specFiles = fs
   .filter((name) => name !== "README.md" && name !== "_template.md")
   .sort();
 
-/** Criteria of a spec: [{ id: 3, text }] from `- **AC-3:** …` bullets. */
+/**
+ * Criteria of a spec: [{ id: 3, text, dropped }] from `- **AC-3:** …` bullets.
+ * A dropped criterion is struck through (`- ~~**AC-3:** …~~`) and keeps its number.
+ */
 function criteria(markdown) {
   const body = section(markdown, "Acceptance criteria") ?? "";
-  const starts = [...body.matchAll(/^- \*\*AC-(\d+):\*\*/gm)];
+  const starts = [...body.matchAll(/^- (~~)?\*\*AC-(\d+):\*\*/gm)];
   return starts.map((match, i) => ({
-    id: Number(match[1]),
+    id: Number(match[2]),
+    dropped: Boolean(match[1]),
     text: body.slice(match.index, starts[i + 1]?.index ?? body.length),
   }));
 }
@@ -54,7 +58,7 @@ function checkCriteriaShape(file, markdown) {
     acs.map((_, i) => i + 1),
     `${file}: criteria must be AC-1..AC-${acs.length} in order, no duplicates`,
   );
-  for (const ac of acs) {
+  for (const ac of acs.filter((criterion) => !criterion.dropped)) {
     assert.ok(
       proofPaths(ac.text).length > 0 || /Live procedure/.test(ac.text),
       `${file}: AC-${ac.id} has neither "Proof: \`<file>\`" nor "Live procedure"`,
