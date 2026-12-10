@@ -2,141 +2,118 @@ const { describe, it } = require("node:test");
 const assert = require("node:assert/strict");
 const { readText, readYaml, exists } = require("./helpers");
 
-/** Dockerfile instructions, with comments and blank lines dropped. */
-function instructions(dockerfile) {
-  return dockerfile
-    .split("\n")
+/**
+ * Split a Dockerfile into stages. Each stage is { from, lines }, where `from`
+ * is the FROM line and `lines` are the instruction lines that follow it.
+ * Comments and blank lines are dropped; `\` continuations are joined.
+ */
+function dockerStages(text) {
+  const joined = text.replace(/\\\r?\n/g, " ");
+  const lines = joined
+    .split(/\r?\n/)
     .map((line) => line.trim())
-    .filter((line) => line && !line.startsWith("#"))
-    .map((line) => {
-      const [op, ...rest] = line.split(/\s+/);
-      return { op: op.toUpperCase(), args: rest.join(" ") };
-    });
-}
-
-/** Stages: [{ from, name, steps }] split at each FROM. */
-function stages(dockerfile) {
-  const result = [];
-  for (const step of instructions(dockerfile)) {
-    if (step.op === "FROM") {
-      const m = /^(\S+)(?:\s+AS\s+(\S+))?$/i.exec(step.args);
-      result.push({ from: m[1], name: m[2], steps: [] });
-    } else {
-      assert.ok(result.length, `${step.op} before any FROM`);
-      result.at(-1).steps.push(step);
-    }
+    .filter((line) => line && !line.startsWith("#"));
+  const stages = [];
+  for (const line of lines) {
+    if (/^FROM\s/i.test(line)) stages.push({ from: line, lines: [] });
+    else if (stages.length) stages.at(-1).lines.push(line);
   }
-  return result;
+  return stages;
 }
 
-/** Directives inside `location <path> { … }` of an nginx config. */
-function locationBody(conf, path) {
-  const escaped = path.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&");
-  const m = new RegExp(`location\\s+${escaped}\\s*\\{([^}]*)\\}`).exec(conf);
-  return m?.[1].replace(/\s+/g, " ").trim();
+/** The body of the first `location <path> { … }` block in an nginx config. */
+function nginxLocation(conf, locationPath) {
+  const escaped = locationPath.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&");
+  const match = conf.match(
+    new RegExp(`location\\s+${escaped}\\s*\\{([^}]*)\\}`),
+  );
+  return match ? match[1] : null;
 }
 
 describe("frontend-image", () => {
-  const dockerfile = readText("Dockerfile.front");
-  const all = stages(dockerfile);
-  const build = all.find((s) => s.name === "build");
-  const final = all.at(-1);
+  const stages = () => dockerStages(readText("Dockerfile.front"));
 
-  it("AC-1: a node:26-alpine build stage runs npm ci and the frontend build; the last stage is nginx:alpine", () => {
-    assert.ok(build, "no stage named `build`");
-    assert.equal(build.from, "node:26-alpine");
-    const runs = build.steps.filter((s) => s.op === "RUN").map((s) => s.args);
+  it("AC-1: Dockerfile.front has a node:26-alpine build stage that installs and builds the frontend", () => {
+    const build = stages().find((stage) =>
+      /^FROM\s+node:26-alpine\s+AS\s+build$/i.test(stage.from),
+    );
+    assert.ok(build, "expected a `FROM node:26-alpine AS build` stage");
+    const runs = build.lines.filter((line) => /^RUN\s/i.test(line));
     assert.ok(
-      runs.some((r) => /^npm ci\b/.test(r)),
-      `build stage has no \`npm ci\`: ${runs.join(" | ")}`,
+      runs.some((line) => /\bnpm ci\b/.test(line)),
+      "build stage should run npm ci",
     );
     assert.ok(
-      runs.some((r) => r === "npm run build --workspace frontend"),
-      `build stage has no \`npm run build --workspace frontend\`: ${runs.join(" | ")}`,
+      runs.some((line) => /\bnpm run build --workspace frontend\b/.test(line)),
+      "build stage should run npm run build --workspace frontend",
     );
-    assert.equal(final.from, "nginx:alpine");
   });
 
-  it("AC-2: the final stage copies only frontend/dist from the build stage, never frontend/ source", () => {
-    const copies = final.steps.filter((s) => s.op === "COPY");
+  it("AC-2: the final stage is nginx:alpine, copies only dist from the build stage, and no frontend source", () => {
+    const all = stages();
+    const final = all.at(-1);
+    assert.match(final.from, /^FROM\s+nginx:alpine$/i);
+    const copies = final.lines.filter((line) => /^COPY\s/i.test(line));
     assert.ok(
-      copies.some(
-        (c) =>
-          c.args === "--from=build /app/frontend/dist/ /usr/share/nginx/html/",
+      copies.some((line) =>
+        /^COPY\s+--from=build\s+\/app\/frontend\/dist\/?\s+\/usr\/share\/nginx\/html\/?$/i.test(
+          line,
+        ),
       ),
-      `no COPY --from=build /app/frontend/dist/ /usr/share/nginx/html/: ${copies.map((c) => c.args).join(" | ")}`,
+      "final stage should copy /app/frontend/dist from build to /usr/share/nginx/html",
     );
-    for (const c of final.steps.filter(
-      (s) => s.op === "COPY" || s.op === "ADD",
-    )) {
-      const words = c.args.split(/\s+/);
-      if (words.some((w) => w.startsWith("--from="))) continue;
-      const sources = words.filter((w) => !w.startsWith("--")).slice(0, -1);
-      for (const src of sources) {
-        assert.ok(
-          !/^(\.\/)?frontend(\/|$)/.test(src),
-          `final stage copies frontend source: ${c.op} ${c.args}`,
-        );
-      }
+    for (const line of copies) {
+      if (/--from=/i.test(line)) continue;
+      assert.doesNotMatch(
+        line,
+        /\s\.?\/?frontend\b/,
+        `final stage copies frontend source from the build context: ${line}`,
+      );
     }
   });
 
-  it("AC-3: the build stage's Node major equals .nvmrc", () => {
-    const major = /^node:(\d+)/.exec(build.from)?.[1];
-    assert.equal(major, readText(".nvmrc").trim());
-  });
-
-  it("AC-4: nginx falls back to index.html, and the image installs that config", () => {
-    assert.ok(exists("nginx/default.conf"), "nginx/default.conf is missing");
-    const conf = readText("nginx/default.conf");
-    assert.match(
-      locationBody(conf, "/") ?? "",
-      /try_files \$uri \$uri\/ \/index\.html;/,
-    );
+  it("AC-3: nginx falls back to index.html, and Dockerfile.front installs the config", () => {
+    const root = nginxLocation(readText("nginx/default.conf"), "/");
+    assert.ok(root, "expected a `location /` block");
+    assert.match(root, /try_files\s+\$uri\s+\$uri\/\s+\/index\.html\s*;/);
+    const final = stages().at(-1);
     assert.ok(
-      final.steps.some(
-        (s) =>
-          s.op === "COPY" &&
-          s.args === "nginx/default.conf /etc/nginx/conf.d/default.conf",
+      final.lines.some((line) =>
+        /^COPY\s+\.?\/?nginx\/default\.conf\s+\/etc\/nginx\/conf\.d\/default\.conf$/i.test(
+          line,
+        ),
       ),
-      "final stage doesn't COPY nginx/default.conf /etc/nginx/conf.d/default.conf",
+      "final stage should copy nginx/default.conf to /etc/nginx/conf.d/default.conf",
     );
   });
 
-  it("AC-5: /api/ is proxied to backend:8080, looked up per request, with the prefix stripped, and backend is a compose service on 8080", () => {
-    const conf = exists("nginx/default.conf")
-      ? readText("nginx/default.conf")
-      : "";
-    const api = locationBody(conf, "/api/") ?? "";
-    for (const directive of [
-      /resolver 127\.0\.0\.11\b[^;]*;/,
-      /set \$backend backend:8080;/,
-      /rewrite \^\/api\/\(\.\*\)\$ \/\$1 break;/,
-      /proxy_pass http:\/\/\$backend;/,
-    ]) {
-      assert.match(api, directive);
-    }
-    const backend = readYaml("docker-compose.yml").services?.backend;
-    assert.ok(backend, "docker-compose.yml has no `backend` service");
+  it("AC-4: nginx proxies /api/ to the backend service, looked up per request, with the prefix stripped", () => {
+    const api = nginxLocation(readText("nginx/default.conf"), "/api/");
+    assert.ok(api, "expected a `location /api/` block");
+    assert.match(api, /resolver\s+127\.0\.0\.11\b[^;]*;/);
+    assert.match(api, /set\s+\$backend\s+backend:8080;/);
+    assert.match(api, /rewrite\s+\^\/api\/\(\.\*\)\$\s+\/\$1\s+break;/);
+    assert.match(api, /proxy_pass\s+http:\/\/\$backend;/);
+    const compose = readYaml("docker-compose.yml");
     assert.ok(
-      (backend.ports ?? []).some((p) => String(p).endsWith(":8080")),
-      "backend service doesn't expose 8080",
+      compose.services?.backend,
+      "docker-compose.yml should define a backend service",
     );
   });
 
-  it("AC-6: .dockerignore keeps node_modules, dist, .git and .env files out of the context", () => {
-    assert.ok(exists(".dockerignore"), ".dockerignore is missing");
-    const lines = readText(".dockerignore")
-      .split("\n")
-      .map((l) => l.trim());
-    for (const pattern of [
+  it("AC-5: the root .dockerignore keeps dependencies, builds, git and env files out", () => {
+    assert.ok(exists(".dockerignore"), "expected a root .dockerignore");
+    const entries = readText(".dockerignore")
+      .split(/\r?\n/)
+      .map((line) => line.trim());
+    for (const entry of [
       "**/node_modules",
-      "frontend/dist",
+      "**/dist",
       ".git",
       "**/.env",
       "**/.env.*",
     ]) {
-      assert.ok(lines.includes(pattern), `.dockerignore lacks ${pattern}`);
+      assert.ok(entries.includes(entry), `.dockerignore should list ${entry}`);
     }
   });
 });

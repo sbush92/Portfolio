@@ -39,12 +39,11 @@ public/               static files copied as-is (portrait, PDF, manifest, CNAME)
 - In development, `/api/*` only works when the backend runs on port 8080 (`node backend/app.js`).
 - Blog pagination comes from the `?page=` query parameter, at 6 posts per page. Out-of-range pages are clamped only after the posts load. Clamping earlier turned every deep link into page 1, which was fixed in `test-pyramid`.
 - `typescript` is an npm alias for TypeScript 6 (`@typescript/typescript6`).
-- Production serves `dist/` through nginx (`Dockerfile.front`, `nginx/default.conf`). The image runs `npm run build`, so `tsc -b` there also typechecks tests: a test that imports a new file from outside `frontend/` needs that file copied into the build stage too.
-- In production, nginx proxies `/api/*` to the `backend` compose service on port 8080, prefix stripped, like the Vite dev proxy.
+- Production builds this package inside `Dockerfile.front` (`npm run build --workspace frontend`) and nginx serves only `dist/`, with `nginx/default.conf` sending unknown paths to `index.html` and `/api/` to the backend. `tsc -b` typechecks the tests too, so the image build also copies `test-support/` for the shared fixtures. A type error anywhere fails the image build.
 
 ## Specs
 
 - [fast-feedback](../docs/specs/fast-feedback.md): lint and typecheck scripts in the check.
 - [project-memory](../docs/specs/project-memory.md): this file.
 - [test-pyramid](../docs/specs/test-pyramid.md): Vitest unit tests (Blog, routes) and the network guard.
-- [frontend-image](../docs/specs/frontend-image.md): the production nginx image.
+- [frontend-image](../docs/specs/frontend-image.md): the production image builds and serves `dist/`.

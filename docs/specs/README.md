@@ -35,17 +35,18 @@ Put a spec's tests in `describe("<spec-slug>")`, with each test named `it("AC-n:
 
 ## Index
 
-| Spec                                  | Phase   | Packages                | Status                                     |
-| ------------------------------------- | ------- | ----------------------- | ------------------------------------------ |
-| [fast-feedback](fast-feedback.md)     | harness | root, frontend, backend | implemented                                |
-| [project-memory](project-memory.md)   | harness | root, frontend, backend | implemented                                |
-| [specs-first](specs-first.md)         | harness | root                    | implemented                                |
-| [test-pyramid](test-pyramid.md)       | harness | root, frontend, backend | implemented                                |
-| [subagents](subagents.md)             | harness | root                    | implemented                                |
-| [skills](skills.md)                   | harness | root                    | implemented                                |
-| [hooks](hooks.md)                     | harness | root                    | implemented                                |
-| [connected-tools](connected-tools.md) | harness | root                    | approved (AC-6 pending after merge)        |
-| [pr-loop](pr-loop.md)                 | harness | root                    | approved (AC-9, AC-10 pending after merge) |
-| [guardrails](guardrails.md)           | harness | root                    | approved (AC-11, AC-13 pending)            |
-| [learning-loop](learning-loop.md)     | harness | root                    | approved (AC-13 pending after merge)       |
-| [frontend-image](frontend-image.md)   | feature | root, frontend          | approved (AC-8 pending after merge)        |
+| Spec                                  | Phase   | Packages                | Status                                          |
+| ------------------------------------- | ------- | ----------------------- | ----------------------------------------------- |
+| [fast-feedback](fast-feedback.md)     | harness | root, frontend, backend | implemented                                     |
+| [project-memory](project-memory.md)   | harness | root, frontend, backend | implemented                                     |
+| [specs-first](specs-first.md)         | harness | root                    | implemented                                     |
+| [test-pyramid](test-pyramid.md)       | harness | root, frontend, backend | implemented                                     |
+| [subagents](subagents.md)             | harness | root                    | implemented                                     |
+| [skills](skills.md)                   | harness | root                    | implemented                                     |
+| [hooks](hooks.md)                     | harness | root                    | implemented                                     |
+| [connected-tools](connected-tools.md) | harness | root                    | approved (AC-6 pending after merge)             |
+| [pr-loop](pr-loop.md)                 | harness | root                    | approved (AC-9, AC-10 pending after merge)      |
+| [guardrails](guardrails.md)           | harness | root                    | approved (AC-11, AC-13 pending)                 |
+| [learning-loop](learning-loop.md)     | harness | root                    | approved (AC-13 pending after merge)            |
+| [frontend-image](frontend-image.md)   | feature | root, frontend          | approved (AC-6 to AC-9 pending)                 |
+| [backend-image](backend-image.md)     | feature | root, backend           | approved (AC-6, AC-7 pending; AC-8 after merge) |
