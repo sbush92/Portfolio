@@ -70,3 +70,11 @@ Out:
 - None.
 
 ## Results
+
+Recorded 2026-12-10 in a Linux cloud container, Docker 29.9.3, at `0564691` (master after PR #175 and #176). The container's network goes through a TLS-inspecting proxy, so the build used a throwaway copy of `Dockerfile.front` whose only change is to mount that proxy's CA for the `npm ci` step (`RUN --mount=type=bind,from=ca,... NODE_EXTRA_CA_CERTS=... npm ci ...`, with `--build-context ca=...`). Every other line is the committed file.
+
+- **AC-6: pass.** The build exited 0. `ls /usr/share/nginx/html` listed `CNAME`, `assets`, `files`, `img`, `index.html`, `manifest.json` and `robots.txt`; no `src` and no `package.json`.
+- **AC-7: fails as written; passes with a `backend` host.** The literal `docker run --rm -d -p 8081:80 --name pf-test portfolio-front:test` exits at once with `nginx: [emerg] host not found in upstream "backend" in /etc/nginx/conf.d/default.conf:10`, so both `curl` commands get no answer. This is the second open question showing up. Run on a user network next to a stub container named `backend` (nginx on port 8080 that echoes the path), the same commands printed `2` and `200`, and `curl localhost:8081/api/blog` reached the stub as `/blog`, so the `/api` prefix is stripped as specified.
+- **AC-8: pass.** With `export const broken: number = "not a number";` appended to `frontend/src/App.tsx`, `docker build` exited 1 at `npm run build --workspace frontend` with `src/App.tsx(21,14): error TS2322`.
+
+In production compose starts `backend` first on `appnet`, so the AC-7 failure only bites when the frontend runs without the backend, or when the backend container is missing at the moment nginx starts.
