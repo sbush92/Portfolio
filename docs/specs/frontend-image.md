@@ -80,4 +80,4 @@ Run on 2026-12-10 at `3902575` (this spec's per-request nginx lookup), on Sam's 
 - **AC-8** (05:05 UTC): pass. With `const x: number = "a";` appended to `frontend/src/main.tsx`, `docker build` exits 1 at `RUN npm run build --workspace frontend` with `error TS2322`.
 - **AC-9** (05:05 UTC): pass. With no backend, `/api/blog` returns `502` and `docker ps` shows `Up 10 seconds`.
 - Extra check: with a stub `backend` (`python -m http.server 8080`) on a user-defined network, `/api/blog?page=2` reached it as `GET /blog?page=2`. Docker DNS resolved the name, `/api` was stripped and the query string was kept.
-- Earlier, at the same commit as master's #175 config: nginx exited at startup with `host not found in upstream "backend"` when no backend ran. That led to the per-request lookup.
+- Earlier, with a fixed `proxy_pass http://backend:8080/` like the one #175 shipped: nginx exited at startup with `host not found in upstream "backend"` when no backend ran. That led to the per-request lookup.
