@@ -87,10 +87,13 @@ describe("frontend-image", () => {
     );
   });
 
-  it("AC-4: nginx proxies /api/ to the backend service with the prefix stripped", () => {
+  it("AC-4: nginx proxies /api/ to the backend service, looked up per request, with the prefix stripped", () => {
     const api = nginxLocation(readText("nginx/default.conf"), "/api/");
     assert.ok(api, "expected a `location /api/` block");
-    assert.match(api, /proxy_pass\s+http:\/\/backend:8080\/;/);
+    assert.match(api, /resolver\s+127\.0\.0\.11\b[^;]*;/);
+    assert.match(api, /set\s+\$backend\s+backend:8080;/);
+    assert.match(api, /rewrite\s+\^\/api\/\(\.\*\)\$\s+\/\$1\s+break;/);
+    assert.match(api, /proxy_pass\s+http:\/\/\$backend;/);
     const compose = readYaml("docker-compose.yml");
     assert.ok(
       compose.services?.backend,
