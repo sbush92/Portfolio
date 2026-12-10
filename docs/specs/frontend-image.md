@@ -113,3 +113,9 @@ server {
 - None. Part 2 of #174 (backend lockfile) is independent.
 
 ## Results
+
+- **AC-7** (2026-12-10, Sam's machine, Docker Desktop on Windows/WSL):
+  - First run at `6f5b986`, 04:17 UTC: **fail**. The image built, but nginx exited at startup with `host not found in upstream "backend"`. With `--add-host backend:127.0.0.1` every page check passed. This led to the per-request lookup (see Decisions).
+  - Re-run at `97c8781`, 04:25 UTC: **pass**. Build exit 0. `/` loads `<script type="module" crossorigin src="/assets/index-Dy4zgkVn.js">`. `/blog?page=2` and `/about` return `200`. `/usr/share/nginx/html` holds `CNAME assets files img index.html manifest.json robots.txt`. `/api/blog` returns `502` after the 5 s resolver timeout, and the container keeps running. The image is 109 MB.
+  - Extra check, same run: with a stub `backend` (`python -m http.server 8080`) on a user-defined network, `/api/blog?page=2` reached the stub as `GET /blog?page=2`. Docker DNS resolved the name, the prefix was stripped and the query string was kept.
+- **AC-8:** pending until a human merges and runs the Jenkins pipeline.
