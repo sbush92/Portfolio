@@ -1,11 +1,20 @@
+# Build from the repository root: docker build -f backend/Dockerfile.back .
+# The root .dockerignore keeps node_modules and .env files out of the context.
 FROM node:26-alpine
 
 WORKDIR /app
+ENV NODE_ENV=production
 
-COPY package*.json ./
-RUN npm install
+# npm workspaces: every workspace manifest must match the root lockfile.
+COPY package.json package-lock.json ./
+COPY backend/package.json backend/
+COPY frontend/package.json frontend/
+# Only the backend's runtime dependencies, at the versions the tests use.
+# --ignore-scripts skips the root prepare script (git hooks; no .git here).
+RUN npm ci --workspace backend --omit=dev --ignore-scripts
 
-COPY . .
+COPY backend/ backend/
+WORKDIR /app/backend
 
 EXPOSE 8080
 
