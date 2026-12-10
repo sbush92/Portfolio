@@ -25,7 +25,6 @@ Exists:
 - Guardrails: a fail-closed sandbox, permission rules, the `agent-scope` hook and a credential scan (`harness/credentials.test.js`).
 - PR loop: the AI review workflow (`ai-review.yml`), `.github/CODEOWNERS` and the `master` ruleset file in `.github/rulesets/`.
 - Learning loop: the `retro:collect` script, the monthly retro workflow, the `retro` skill and the lessons log in `docs/retros/`.
-
 - Production frontend image: `Dockerfile.front` builds the Vite app in a Node stage and serves `frontend/dist/` with nginx (`nginx/default.conf`: SPA fallback, `/api/` proxied to `backend:8080`).
 
 Known issues, each to fix in its own PR:

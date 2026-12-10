@@ -66,12 +66,18 @@ describe("frontend-image", () => {
       ),
       `no COPY --from=build /app/frontend/dist/ /usr/share/nginx/html/: ${copies.map((c) => c.args).join(" | ")}`,
     );
-    for (const c of copies.filter((c) => !c.args.startsWith("--from="))) {
-      const src = c.args.split(/\s+/)[0];
-      assert.ok(
-        !/^(\.\/)?frontend(\/|$)/.test(src),
-        `final stage copies frontend source: COPY ${c.args}`,
-      );
+    for (const c of final.steps.filter(
+      (s) => s.op === "COPY" || s.op === "ADD",
+    )) {
+      const words = c.args.split(/\s+/);
+      if (words.some((w) => w.startsWith("--from="))) continue;
+      const sources = words.filter((w) => !w.startsWith("--")).slice(0, -1);
+      for (const src of sources) {
+        assert.ok(
+          !/^(\.\/)?frontend(\/|$)/.test(src),
+          `final stage copies frontend source: ${c.op} ${c.args}`,
+        );
+      }
     }
   });
 
@@ -97,14 +103,19 @@ describe("frontend-image", () => {
     );
   });
 
-  it("AC-5: /api/ is proxied to backend:8080 with the prefix stripped, and backend is a compose service on 8080", () => {
+  it("AC-5: /api/ is proxied to backend:8080, looked up per request, with the prefix stripped, and backend is a compose service on 8080", () => {
     const conf = exists("nginx/default.conf")
       ? readText("nginx/default.conf")
       : "";
-    assert.match(
-      locationBody(conf, "/api/") ?? "",
-      /proxy_pass http:\/\/backend:8080\/;/,
-    );
+    const api = locationBody(conf, "/api/") ?? "";
+    for (const directive of [
+      /resolver 127\.0\.0\.11\b[^;]*;/,
+      /set \$backend backend:8080;/,
+      /rewrite \^\/api\/\(\.\*\)\$ \/\$1 break;/,
+      /proxy_pass http:\/\/\$backend;/,
+    ]) {
+      assert.match(api, directive);
+    }
     const backend = readYaml("docker-compose.yml").services?.backend;
     assert.ok(backend, "docker-compose.yml has no `backend` service");
     assert.ok(

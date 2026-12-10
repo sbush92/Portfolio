@@ -63,7 +63,13 @@ server {
     root /usr/share/nginx/html;
 
     location /api/ {
-        proxy_pass http://backend:8080/;
+        # Docker's embedded DNS. The backend is looked up per request, so
+        # nginx starts without it and follows a recreated backend container.
+        resolver 127.0.0.11 valid=10s;
+        resolver_timeout 5s;
+        set $backend backend:8080;
+        rewrite ^/api/(.*)$ /$1 break;
+        proxy_pass http://$backend;
         proxy_set_header Host $host;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
     }
@@ -74,7 +80,8 @@ server {
 }
 ```
 
-- `proxy_pass` with a trailing `/` strips the `/api` prefix, matching the Vite dev proxy (`/api/blog` → backend `/blog`). `backend` is the service name in `docker-compose.yml`, on the shared `appnet` network.
+- The `rewrite` strips the `/api` prefix and keeps the query string, matching the Vite dev proxy (`/api/blog?page=2` → backend `/blog?page=2`). `backend` is the service name in `docker-compose.yml`, on the shared `appnet` network.
+- `proxy_pass` takes a variable, so nginx resolves `backend` per request through Docker's DNS (`127.0.0.11`, cached 10 s) instead of once at startup. nginx starts even when no backend exists (it would otherwise exit with `host not found in upstream "backend"`), and it follows the backend's new address after Jenkins recreates that container. With no backend, `/api/*` returns 502.
 - Any other path that isn't a file serves `index.html`, so React Router handles `/about`, `/work`, `/blog?page=2`, `/contact` and `/code-of-conduct`. A missing asset under `/assets/` also falls back to `index.html` (default nginx SPA behaviour; see Open questions).
 
 `.dockerignore` (repo root) lists at least: `**/node_modules`, `frontend/dist`, `.git`, `**/.env`, `**/.env.*`, `playwright-report`, `test-results`. The backend image builds from the `./backend` context, so this file doesn't affect it.
@@ -85,9 +92,9 @@ server {
 - **AC-2:** Given `Dockerfile.front`, when its final stage is parsed, then it copies `/app/frontend/dist/` from the `build` stage into `/usr/share/nginx/html/`, and no `COPY` in that stage has `frontend/` (source) as its local source. Proof: `harness/frontend-image.test.js`
 - **AC-3:** Given the Node version in `Dockerfile.front` and in `.nvmrc`, when they are compared, then the major versions are equal, so the image builds on the version the check runs on. Proof: `harness/frontend-image.test.js`
 - **AC-4:** Given `nginx/default.conf`, when it is parsed, then `location /` has `try_files $uri $uri/ /index.html`, and `Dockerfile.front` copies the file to `/etc/nginx/conf.d/default.conf`. Proof: `harness/frontend-image.test.js`
-- **AC-5:** Given `nginx/default.conf`, when it is parsed, then `location /api/` has `proxy_pass http://backend:8080/` (trailing slash, so the prefix is stripped), and `backend` is a service in `docker-compose.yml` listening on 8080. Proof: `harness/frontend-image.test.js`
+- **AC-5:** Given `nginx/default.conf`, when it is parsed, then `location /api/` has `resolver 127.0.0.11`, `set $backend backend:8080`, `rewrite ^/api/(.*)$ /$1 break` and `proxy_pass http://$backend` (looked up per request, prefix stripped), and `backend` is a service in `docker-compose.yml` listening on 8080. Proof: `harness/frontend-image.test.js`
 - **AC-6:** Given the root `.dockerignore`, when it is read, then it excludes `node_modules`, `frontend/dist`, `.git` and `.env` files. Proof: `harness/frontend-image.test.js`
-- **AC-7:** Given a machine with Docker, when a human runs `docker build -t portfolio-front:test -f Dockerfile.front .` then `docker run --rm -d -p 8088:80 --name pf portfolio-front:test`, then `curl -s http://localhost:8088/` returns HTML containing `<script type="module"` and a `/assets/` script path (not `/src/main.tsx`), `curl -s -o /dev/null -w '%{http_code}' http://localhost:8088/blog?page=2` prints `200`, and `docker exec pf ls /usr/share/nginx/html` lists no `src`. Clean up with `docker rm -f pf`. Live procedure.
+- **AC-7:** Given a machine with Docker, when a human runs `docker build -t portfolio-front:test -f Dockerfile.front .` then `docker run --rm -d -p 8088:80 --name pf portfolio-front:test`, then `curl -s http://localhost:8088/` returns HTML containing `<script type="module"` and a `/assets/` script path (not `/src/main.tsx`), `curl -s -o /dev/null -w '%{http_code}' http://localhost:8088/blog?page=2` prints `200`, `docker exec pf ls /usr/share/nginx/html` lists no `src`, and `curl -s -o /dev/null -w '%{http_code}' http://localhost:8088/api/blog` prints `502` (the container keeps running with no backend). Clean up with `docker rm -f pf`. Live procedure.
 - **AC-8:** Given the deployed site after a human runs the Jenkins pipeline, when they open https://samuelbush.me/blog, then the page renders and lists posts from the API. Live procedure.
 
 ## Open questions
@@ -99,6 +106,7 @@ server {
 ## Decisions
 
 - 2026-12-10: Sam approved the spec as drafted, including the nginx `/api/` proxy and the open-question defaults.
+- 2026-12-10: Sam agreed to change AC-5 and the nginx Behaviour after the first AC-7 run: with a fixed `proxy_pass http://backend:8080/`, nginx exited at startup (`host not found in upstream "backend"`) when no backend existed. The backend is now looked up per request, and AC-7 also checks `/api/blog` returns 502 with no backend.
 
 ## Dependencies
 
