@@ -22,8 +22,7 @@ models/blogPost.js  empty
 test/             node:test route tests (createApp with a fake db)
 test-int/         integration tests: fresh schema per run, schema.sql + fixture seed
 db/schema.sql     blog_posts table (default 3 columns; not yet checked against production)
-Dockerfile.back   production image (node:26-alpine); builds from this folder
-package-lock.json used only by Dockerfile.back. The root lockfile is the one npm workspaces use
+Dockerfile.back   production image (node:26-alpine); built from the repo root: docker build -f backend/Dockerfile.back .
 ```
 
 ## Gotchas
@@ -33,9 +32,11 @@ package-lock.json used only by Dockerfile.back. The root lockfile is the one npm
 - The frontend calls `/api/blog`. Vite strips `/api` in development, so backend routes have no `/api` prefix.
 - There are no migrations. `db/schema.sql` describes `blog_posts` for tests only (id, title, content), and nothing applies it to production.
 - The `/test` routes are sample endpoints, not product features.
+- There is no `backend/package-lock.json`. The image runs `npm ci --workspace backend --omit=dev` against the root lockfile, so add or update backend dependencies from the root (`npm install <pkg> --workspace backend`). Only the root `.dockerignore` applies, because the build context is the repo root.
 
 ## Specs
 
 - [fast-feedback](../docs/specs/fast-feedback.md): lint and test scripts in the check.
 - [project-memory](../docs/specs/project-memory.md): this file.
 - [test-pyramid](../docs/specs/test-pyramid.md): integration tests and the network guard.
+- [backend-image](../docs/specs/backend-image.md): the image builds from the root lockfile.

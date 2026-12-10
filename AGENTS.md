@@ -26,10 +26,6 @@ Exists:
 - PR loop: the AI review workflow (`ai-review.yml`), `.github/CODEOWNERS` and the `master` ruleset file in `.github/rulesets/`.
 - Learning loop: the `retro:collect` script, the monthly retro workflow, the `retro` skill and the lessons log in `docs/retros/`.
 
-Known issue, to fix in its own PR:
-
-- `backend/package-lock.json` is separate from the root lockfile because the backend image builds from `backend/`. Dependabot doesn't update it.
-
 ## Commands
 
 Run from the repo root on Node 26 (`.nvmrc`; `nvm install` reads it).
@@ -76,6 +72,7 @@ docs/testing.md  test tiers and rules
 docs/retros/     monthly retros and the lessons log
 compose.test.yml local Postgres 16 for integration tests
 Dockerfile.front production frontend image: Node builds frontend/dist, nginx serves it
+backend/Dockerfile.back  production API image; built from the root with the root lockfile
 nginx/default.conf  nginx config: SPA fallback, /api/ proxy to the backend service
 .dockerignore    keeps node_modules, dist, .git and .env files out of image builds
 docker-compose.yml production compose file (frontend + backend images)
