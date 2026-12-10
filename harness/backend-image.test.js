@@ -71,16 +71,8 @@ describe("backend-image", () => {
     );
   });
 
-  it("AC-4: Jenkinsfile builds the backend image from the root context", () => {
-    const builds = readText("Jenkinsfile")
-      .split(/\r?\n/)
-      .filter(
-        (line) => /docker build/.test(line) && /Dockerfile\.back/.test(line),
-      );
-    assert.equal(builds.length, 1, "expected one backend docker build");
-    assert.match(builds[0], /\s\.\s*"\s*$/, "context should be `.`");
-    assert.doesNotMatch(builds[0], /\s\.\/backend\s*"\s*$/);
-  });
+  // AC-4 (Jenkinsfile build context) was dropped: Jenkins is removed by
+  // docs/specs/image-pipeline.md, whose AC-2 checks the root context instead.
 
   it("AC-5: the root .dockerignore keeps node_modules and env files out", () => {
     const entries = readText(".dockerignore")

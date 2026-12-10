@@ -4,7 +4,7 @@ Working guide for AI agents (and humans) in this repository. `CLAUDE.md` imports
 
 ## Product
 
-Samuel Bush's personal portfolio site (samuelbush.me). It's a single-page React app with Home, About, Work (project gallery), Blog (paginated posts from the API) and Contact pages, backed by a small Express API that reads blog posts from PostgreSQL. Production runs as two Docker images (nginx frontend, Node backend), built and deployed by Jenkins.
+Samuel Bush's personal portfolio site (samuelbush.me). It's a single-page React app with Home, About, Work (project gallery), Blog (paginated posts from the API) and Contact pages, backed by a small Express API that reads blog posts from PostgreSQL. Production runs as two Docker images (nginx frontend, Node backend), built, smoke-tested, pushed to GHCR and deployed by GitHub Actions (`images.yml`).
 
 ## Status
 
@@ -23,6 +23,7 @@ Exists:
 - Claude Code hooks in `.claude/settings.json` and `.claude/hooks/`: secrets guard, merge guard, after-edit, stop-check.
 - Read-only MCP servers in `.mcp.json`: GitHub and Playwright.
 - Guardrails: a fail-closed sandbox, permission rules, the `agent-scope` hook and a credential scan (`harness/credentials.test.js`).
+- Image pipeline: `.github/workflows/images.yml` builds and smoke-tests both images on every PR; on `master` it pushes them to GHCR and deploys over Tailscale (see Deploy).
 - PR loop: the AI review workflow (`ai-review.yml`), `.github/CODEOWNERS` and the `master` ruleset file in `.github/rulesets/`.
 - Learning loop: the `retro:collect` script, the monthly retro workflow, the `retro` skill and the lessons log in `docs/retros/`.
 
@@ -71,11 +72,12 @@ playwright/      e2e tests; import test/expect from playwright/fixtures.ts
 docs/testing.md  test tiers and rules
 docs/retros/     monthly retros and the lessons log
 compose.test.yml local Postgres 16 for integration tests
+compose.smoke.yml smoke-test stack for the built images (Postgres, backend, frontend on :8081)
 Dockerfile.front production frontend image: Node builds frontend/dist, nginx serves it
 backend/Dockerfile.back  production API image; built from the root with the root lockfile
 nginx/default.conf  nginx config: SPA fallback, /api/ proxy to the backend service
 .dockerignore    keeps node_modules, dist, .git and .env files out of image builds
-docker-compose.yml production compose file (frontend + backend images)
+docker-compose.yml production compose file (frontend + backend images, tag from IMAGE_TAG)
 .mcp.json        read-only MCP servers (GitHub, Playwright)
 ```
 
@@ -106,7 +108,7 @@ docker-compose.yml production compose file (frontend + backend images)
 ## Boundaries
 
 - Never read, print or edit `.env` files (`backend/.env` holds database credentials).
-- Never touch production: the GHCR images, the Jenkins deploy server, the live site, or the `gh-pages` branch.
+- Never touch production: the GHCR images, the web server, the `production` environment and its secrets, the live site, or the `gh-pages` branch.
 - Never skip the pre-commit hook (`--no-verify`). Fix the step it names.
 - No destructive git (force-push, history rewrites, branch deletion, `reset --hard` on shared work) without approval.
 - Never merge, approve PRs, enable auto-merge, or push to `master`. A human merges.
@@ -121,6 +123,8 @@ Every cap on an agent run, and where it is set:
 | CI `check` job timeout                                     | 10 min           | `.github/workflows/check.yml`       |
 | CI `integration` job timeout                               | 10 min           | `.github/workflows/integration.yml` |
 | CI `e2e` job timeout                                       | 15 min           | `.github/workflows/e2e.yml`         |
+| CI `images` build job timeout                              | 20 min           | `.github/workflows/images.yml`      |
+| CI `images` deploy job timeout                             | 10 min           | `.github/workflows/images.yml`      |
 | `planner` maxTurns                                         | 30               | `.claude/agents/planner.md`         |
 | `test-writer` maxTurns                                     | 40               | `.claude/agents/test-writer.md`     |
 | `implementer` maxTurns                                     | 60               | `.claude/agents/implementer.md`     |
@@ -240,7 +244,7 @@ Not connected (deferred): a database server (only the throwaway test database is
 
 Use the template in `.github/pull_request_template.md` and name the spec path (`docs/specs/<slug>.md`) in the body. Spec: [pr-loop](docs/specs/pr-loop.md).
 
-- **CI:** `check`, `integration`, `e2e` and CodeQL run on every PR.
+- **CI:** `check`, `integration`, `e2e`, `images` (build and smoke test) and CodeQL run on every PR.
 - **AI reviewer:** `.github/workflows/ai-review.yml` runs the `reviewer` agent on each non-draft PR push and posts exactly one comment. It is read-only: 30 turns, `opus`, and only read, `git diff/log/show`, `gh pr diff` and `gh pr comment`. Without an `ANTHROPIC_API_KEY` or `CLAUDE_CODE_OAUTH_TOKEN` repository secret it skips with a notice and stays green. Fix its blocking findings; reply to the rest.
 - **CODEOWNERS:** `.github/CODEOWNERS` requests a review from @sbush92. Nothing requires it.
 - **Ruleset:** `.github/rulesets/master.json` is the `master` branch ruleset: PRs only, signed commits, no force-push or deletion, and `check`, `integration` and `e2e` must pass. Agents never change repository settings; a human applies it once, then deletes the old rulesets:
@@ -252,6 +256,17 @@ gh api -X POST repos/sbush92/Portfolio/rulesets --input .github/rulesets/master.
 A PR that adds or removes a language lists the CodeQL default-setup change under Risks, as a human step (Settings → Code security → CodeQL analysis).
 
 A human merges, only after every check has finished.
+
+## Deploy
+
+`.github/workflows/images.yml` deploys every push to `master` (spec: [image-pipeline](docs/specs/image-pipeline.md)). There is no Jenkins.
+
+1. `build` builds both images from the root context, runs `compose.smoke.yml` and checks `/`, `/blog` and `/api/blog` on port 8081, then pushes `:latest` and `:<sha>` to GHCR with `GITHUB_TOKEN`.
+2. `deploy` (environment `production`) joins the tailnet as `tag:ci`, copies `docker-compose.yml` and the backend env to the server over SSH, runs `IMAGE_TAG=<sha> docker compose pull` and `up -d`, removes the env file, and checks `/` and `/api/blog`.
+
+PR runs only build and smoke-test; they never log in, push or deploy. Rollback, on the server: `IMAGE_TAG=<older sha> docker compose up -d`.
+
+**Human setup (once).** Tailscale on the server, a `tag:ci` ACL and OAuth client, a deploy SSH key, the `production` environment with `TS_OAUTH_CLIENT_ID`, `TS_OAUTH_SECRET`, `DEPLOY_HOST`, `DEPLOY_USER`, `DEPLOY_SSH_KEY`, `DEPLOY_KNOWN_HOSTS` and `DB_ENV`, the optional `DEPLOY_PATH` variable (default `/var/lib/jenkins`), and Actions write access on both GHCR packages. Exact steps are in the spec. Agents never set secrets or touch the server.
 
 ## Learning loop
 
