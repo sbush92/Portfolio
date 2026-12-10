@@ -32,3 +32,5 @@ To use another database, set `TEST_DATABASE_URL`. If it can't be reached, the te
 ## End-to-end tests locally
 
 Run `npm run test:e2e`. Playwright starts Vite on 127.0.0.1:4173 itself. Run `npx playwright install chromium` once first. If a machine has a preinstalled Chromium that doesn't match the pinned Playwright version, point `PW_CHROMIUM_PATH` at it.
+
+If the browser install fails or times out in CI, first check that the pinned Playwright supports the runner's OS (`ubuntu-latest` moves to new Ubuntu releases), and bump `@playwright/test` before raising timeouts or adding caches.
