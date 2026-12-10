@@ -45,7 +45,7 @@ Each skill works from an `approved` spec, except `write-spec`, which makes the d
 
 ## Acceptance criteria
 
-- **AC-1:** Given `.claude/skills/`, when the harness test runs, then exactly the folders `add-endpoint`, `add-page`, `open-pr` and `write-spec` exist. Each has a `SKILL.md` whose frontmatter `name` equals the folder name and whose `description` starts with "Use when". A missing or bad key fails the test and names the skill. Proof: `harness/skills.test.js`
+- **AC-1:** Given `.claude/skills/`, when the harness test runs, then exactly the folders `add-endpoint`, `add-page`, `open-pr`, `retro` (from [learning-loop](learning-loop.md); amended 2026-12-09) and `write-spec` exist. Each has a `SKILL.md` whose frontmatter `name` equals the folder name and whose `description` starts with "Use when". A missing or bad key fails the test and names the skill. Proof: `harness/skills.test.js`
 - **AC-2:** Given any skill, when its body is read, then it has the `##` sections Read first, Steps, Never, Stop and report if, and Report, in that order. Proof: `harness/skills.test.js`
 - **AC-3:** Given any skill, when its repo paths are checked (as defined under Behaviour), then each one exists. A path that doesn't exist fails the test and names the skill and the path. Proof: `harness/skills.test.js`
 - **AC-4:** Given any skill, when its Report section is read, then it has a Risks part that mentions the exact commands for steps only a human can do. Proof: `harness/skills.test.js`
@@ -76,6 +76,7 @@ Each skill works from an `approved` spec, except `write-spec`, which makes the d
 - 2026-12-09: Spec approved as drafted, by the repo owner.
 - 2026-12-09: `subagents` AC-7 is recorded from this session's evidence: after #160 was pushed, Claude Code 2.1.340 listed the four agents with no load error. The repo owner chose this over a separate `/agents` check.
 - 2026-12-09: While implementing, the repo-path definition was narrowed to skip tokens starting with `/` (URL paths such as `/api/blog`) or `-` (flags). AC-3 is unchanged.
+- 2026-12-09: AC-1 amended from four skills to five, to add `retro` from [learning-loop](learning-loop.md), with the repo owner's agreement.
 
 ## Dependencies
 
