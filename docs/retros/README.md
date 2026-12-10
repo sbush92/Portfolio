@@ -21,5 +21,8 @@ A retro never edits a test to make it pass, never weakens a guardrail without th
 
 ## Lessons log
 
-| Date | Lesson | Encoded in | Link |
-| ---- | ------ | ---------- | ---- |
+| Date       | Lesson                                                                                               | Encoded in                  | Link                  |
+| ---------- | ---------------------------------------------------------------------------------------------------- | --------------------------- | --------------------- |
+| 2026-12-10 | A PR that adds or removes a language needs a human CodeQL default-setup change; list it under Risks. | `AGENTS.md` (Pull requests) | [2026-12](2026-12.md) |
+| 2026-12-10 | Escape `\` before `\|` in Markdown table cells; CodeQL is a backstop, not the test.                  | `AGENTS.md` (Conventions)   | [2026-12](2026-12.md) |
+| 2026-12-10 | "Commit only when asked" wins over hooks or tools that ask to commit.                                | `AGENTS.md` (Boundaries)    | [2026-12](2026-12.md) |
