@@ -1,0 +1,179 @@
+# Builds and smoke-tests both production images on every PR; on master, pushes
+# them to GHCR and deploys them to the web server over Tailscale.
+# Spec: docs/specs/image-pipeline.md
+name: Images
+
+on:
+  pull_request:
+    branches: [master]
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: images-${{ github.ref }}
+  # Cancel superseded PR runs, never a deploy halfway through.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  FRONT_IMAGE: ghcr.io/sbush92/portfolio
+  BACK_IMAGE: ghcr.io/sbush92/portfolio-backend
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v6
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4
+
+      - name: Build frontend image
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: Dockerfile.front
+          load: true
+          push: false
+          tags: |
+            ${{ env.FRONT_IMAGE }}:latest
+            ${{ env.FRONT_IMAGE }}:${{ github.sha }}
+          cache-from: type=gha,scope=frontend
+          cache-to: type=gha,scope=frontend,mode=max
+
+      - name: Build backend image
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: backend/Dockerfile.back
+          load: true
+          push: false
+          tags: |
+            ${{ env.BACK_IMAGE }}:latest
+            ${{ env.BACK_IMAGE }}:${{ github.sha }}
+          cache-from: type=gha,scope=backend
+          cache-to: type=gha,scope=backend,mode=max
+
+      - name: Smoke test the images together
+        env:
+          IMAGE_TAG: ${{ github.sha }}
+        run: |
+          docker compose -f compose.smoke.yml up -d --wait --quiet-pull
+          # Retry for up to 60 s; print the body on success.
+          check() {
+            for _ in $(seq 1 30); do
+              if body=$(curl -fsS "$1"); then
+                printf '%s' "$body"
+                return 0
+              fi
+              sleep 2
+            done
+            echo "::error::$1 did not return 200 within 60 s" >&2
+            return 1
+          }
+          home=$(check http://localhost:8081/)
+          [[ "$home" == *'<div id="root">'* ]] || { echo "::error::/ has no root div" >&2; exit 1; }
+          echo "ok: /"
+          check http://localhost:8081/blog > /dev/null
+          echo "ok: /blog"
+          check http://localhost:8081/api/blog > /dev/null
+          echo "ok: /api/blog"
+
+      - name: Show container logs
+        if: failure()
+        run: docker compose -f compose.smoke.yml logs
+
+      - name: Stop the smoke stack
+        if: always()
+        run: docker compose -f compose.smoke.yml down -v
+
+      - name: Log in to GHCR
+        if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Push images
+        if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+        run: |
+          docker push "$FRONT_IMAGE:$GITHUB_SHA"
+          docker push "$FRONT_IMAGE:latest"
+          docker push "$BACK_IMAGE:$GITHUB_SHA"
+          docker push "$BACK_IMAGE:latest"
+
+  deploy:
+    needs: build
+    if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: production
+    permissions:
+      contents: read
+      packages: read
+    env:
+      DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+      DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+      DEPLOY_PATH: ${{ vars.DEPLOY_PATH || '/var/lib/jenkins' }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v6
+
+      - name: Join the tailnet
+        uses: tailscale/github-action@v4
+        with:
+          oauth-client-id: ${{ secrets.TS_OAUTH_CLIENT_ID }}
+          oauth-secret: ${{ secrets.TS_OAUTH_SECRET }}
+          tags: tag:ci
+          ping: ${{ secrets.DEPLOY_HOST }}
+
+      - name: Set up SSH
+        env:
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+        run: |
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/id_ed25519
+          chmod 600 ~/.ssh/id_ed25519
+          printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          printf 'Host *\n  StrictHostKeyChecking yes\n  BatchMode yes\n' > ~/.ssh/config
+
+      - name: Deploy this commit's images
+        env:
+          DB_ENV: ${{ secrets.DB_ENV }}
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          IMAGE_TAG: ${{ github.sha }}
+        run: |
+          target="$DEPLOY_USER@$DEPLOY_HOST"
+          ssh "$target" "mkdir -p '$DEPLOY_PATH/backend'"
+          scp docker-compose.yml "$target:$DEPLOY_PATH/docker-compose.yml"
+          # Secrets go over stdin, never on a command line.
+          printf '%s\n' "$DB_ENV" | ssh "$target" "umask 077; cat > '$DEPLOY_PATH/backend/.env'"
+          printf '%s' "$GHCR_TOKEN" | ssh "$target" "docker login ghcr.io -u '$GITHUB_ACTOR' --password-stdin"
+          ssh "$target" "cd '$DEPLOY_PATH' && IMAGE_TAG=$IMAGE_TAG docker compose pull && IMAGE_TAG=$IMAGE_TAG docker compose up -d"
+
+      - name: Remove the env file and registry login from the server
+        if: always()
+        run: |
+          ssh "$DEPLOY_USER@$DEPLOY_HOST" "rm -f '$DEPLOY_PATH/backend/.env'; docker logout ghcr.io" || true
+
+      - name: Check the site responds
+        run: |
+          for urlPath in / /api/blog; do
+            ok=
+            for _ in $(seq 1 30); do
+              if curl -fsS -o /dev/null "http://$DEPLOY_HOST$urlPath"; then ok=1; break; fi
+              sleep 2
+            done
+            [ -n "$ok" ] || { echo "::error::$urlPath did not return 200 within 60 s" >&2; exit 1; }
+            echo "ok: $urlPath"
+          done

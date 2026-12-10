@@ -1,0 +1,39 @@
+# Smoke test of the two production images together, run by the Images
+# workflow (docs/specs/image-pipeline.md). Throwaway test credentials; never
+# production. Run locally after building both images:
+#   IMAGE_TAG=latest docker compose -f compose.smoke.yml up -d --wait
+#   curl -f http://localhost:8081/api/blog
+#   docker compose -f compose.smoke.yml down -v
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: portfolio
+      POSTGRES_PASSWORD: portfolio_test
+      POSTGRES_DB: portfolio_test
+    volumes:
+      - ./backend/db/schema.sql:/docker-entrypoint-initdb.d/schema.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U portfolio -d portfolio_test"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+    tmpfs:
+      - /var/lib/postgresql/data
+  backend:
+    image: ghcr.io/sbush92/portfolio-backend:${IMAGE_TAG:-latest}
+    environment:
+      DATABASEHOST: db
+      DATABASEPORT: "5432"
+      DATABASEUSER: portfolio
+      DATABASEPASSWORD: portfolio_test
+      DATABASE: portfolio_test
+    depends_on:
+      db:
+        condition: service_healthy
+  frontend:
+    image: ghcr.io/sbush92/portfolio:${IMAGE_TAG:-latest}
+    ports:
+      - "8081:80"
+    depends_on:
+      - backend

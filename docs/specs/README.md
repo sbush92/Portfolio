@@ -50,3 +50,4 @@ Put a spec's tests in `describe("<spec-slug>")`, with each test named `it("AC-n:
 | [learning-loop](learning-loop.md)     | harness | root                    | approved (AC-13 pending after merge)            |
 | [frontend-image](frontend-image.md)   | feature | root, frontend          | approved (AC-6 to AC-8 pending)                 |
 | [backend-image](backend-image.md)     | feature | root, backend           | approved (AC-6, AC-7 pending; AC-8 after merge) |
+| [image-pipeline](image-pipeline.md)   | feature | root                    | approved (AC-10 to AC-12 pending)               |
