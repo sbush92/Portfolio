@@ -1,5 +1,5 @@
 ---
-status: approved
+status: implemented
 phase: harness
 packages: [root]
 ---
@@ -117,11 +117,11 @@ Live-procedure results, recorded while implementing (or after merge), with the d
 
 Recorded 2026-12-09 in a cloud session (Node 26.14.0, Claude Code 2.1.340).
 
-| AC            | Result                                                                                                                                                                                                                                                                                                                                                                                                                  |
-| ------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| AC-1 to AC-12 | ✅ `harness/retro-collect.test.js` (13), `harness/retro.test.js` (4) and the `learning-loop` AC-10 test in `harness/skills.test.js` pass; all failed before the implementation. The collector tests use a fake `gh` on `PATH` and never reach GitHub                                                                                                                                                                    |
-| AC-13         | ⏳ pending after merge: `gh workflow run retro.yml`. Early evidence: the issue step, run under bash with a fake `gh`, opens one issue titled `Retro: 2026-11` and none when that title exists. A read-only live run, `npm run retro:collect -- --since 2026-12-08 --repo sbush92/Portfolio`, exited 0 in 23 s with 12 PRs (#150, #151, #156–#165), 67 CI runs on 13 commits and 1 red run (#159, the CodeQL Python job) |
-| AC-14         | ✅ 2026-12-10, cloud session: the first retro ran with the human for 2026-12-08 to 2026-12-10, before any issue existed (AC-13 has not run). `docs/retros/2026-12.md` records what the human steered by hand (resuming after limits, stop-hook commit prompts, the #159 CodeQL Python setting) and three lessons-log rows, all in the retro PR                                                                          |
+| AC            | Result                                                                                                                                                                                                                                                                                                                                             |
+| ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| AC-1 to AC-12 | ✅ `harness/retro-collect.test.js` (13), `harness/retro.test.js` (4) and the `learning-loop` AC-10 test in `harness/skills.test.js` pass; all failed before the implementation. The collector tests use a fake `gh` on `PATH` and never reach GitHub                                                                                               |
+| AC-13         | ✅ 2026-12-10, run by Claude at the repo owner's request from a local WSL2 session with `gh`: `gh workflow run retro.yml` on `master` (run 48471174936) succeeded in about 1 min and opened #177 "Retro: 2026-11" with the PR table (20 PRs). A second run (48471347703) succeeded and opened no second issue; #177 is still the only one          |
+| AC-14         | ✅ 2026-12-10, cloud session: the first retro ran with the human for 2026-12-08 to 2026-12-10, before any issue existed (AC-13 had not run yet). `docs/retros/2026-12.md` records what the human steered by hand (resuming after limits, stop-hook commit prompts, the #159 CodeQL Python setting) and three lessons-log rows, all in the retro PR |
 
 Mutations: 36 of 36 turn a test of the named criterion red. They ran on a copy of the repo; files were restored from a verified backup and compared byte for byte, and the copy matched the repo.
 
