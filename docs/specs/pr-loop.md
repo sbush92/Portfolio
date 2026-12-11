@@ -185,11 +185,11 @@ Live-procedure results, recorded while implementing (or after merge), with the d
 
 Recorded 2026-12-09 in a cloud session (Node 26.14.0, Claude Code 2.1.340).
 
-| AC           | Result                                                                                                                                                                 |
-| ------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| AC-1 to AC-8 | ✅ `harness/pr-loop.test.js`: 17 pass (AC-5 has 10 cases); all failed before the workflow, script, CODEOWNERS, ruleset and docs existed                                |
-| AC-9         | ⏳ the repo owner added the `ANTHROPIC_API_KEY` secret on 2026-12-11; checking on the first push of the PR that records this result                                    |
-| AC-10        | ⏳ pending after merge: a human applies `.github/rulesets/master.json`; a direct push to `master`, and a merge while a required check is pending, must both be refused |
+| AC           | Result                                                                                                                                                                                                                                                                                                                                                                                |
+| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| AC-1 to AC-8 | ✅ `harness/pr-loop.test.js`: 17 pass (AC-5 has 10 cases); all failed before the workflow, script, CODEOWNERS, ruleset and docs existed                                                                                                                                                                                                                                               |
+| AC-9         | ✅ 2026-12-11 UTC (2026-12-10 local): the repo owner added the `ANTHROPIC_API_KEY` secret. On PR #183's first push, `ai-review` (run 48681657593) finished in 59 s and posted exactly one comment ([link](https://github.com/sbush92/Portfolio/pull/183#issuecomment-7605317496)). It names `docs/specs/pr-loop.md`, has Blocking, Should-fix and Nit sections and an AC → test table |
+| AC-10        | ⏳ pending after merge: a human applies `.github/rulesets/master.json`; a direct push to `master`, and a merge while a required check is pending, must both be refused                                                                                                                                                                                                                |
 
 Mutations, each turning `harness/pr-loop.test.js` red (21 of 21; files restored from a verified backup and compared byte for byte):
 
