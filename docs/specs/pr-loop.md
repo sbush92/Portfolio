@@ -185,11 +185,11 @@ Live-procedure results, recorded while implementing (or after merge), with the d
 
 Recorded 2026-12-09 in a cloud session (Node 26.14.0, Claude Code 2.1.340).
 
-| AC           | Result                                                                                                                                                                                                              |
-| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| AC-1 to AC-8 | ✅ `harness/pr-loop.test.js`: 17 pass (AC-5 has 10 cases); all failed before the workflow, script, CODEOWNERS, ruleset and docs existed                                                                             |
-| AC-9         | ⏳ pending after merge: a human adds the `ANTHROPIC_API_KEY` or `CLAUDE_CODE_OAUTH_TOKEN` secret; the next PR push must get exactly one review comment. Until then the job must show the skip notice and stay green |
-| AC-10        | ⏳ pending after merge: a human applies `.github/rulesets/master.json`; a direct push to `master`, and a merge while a required check is pending, must both be refused                                              |
+| AC           | Result                                                                                                                                                                 |
+| ------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| AC-1 to AC-8 | ✅ `harness/pr-loop.test.js`: 17 pass (AC-5 has 10 cases); all failed before the workflow, script, CODEOWNERS, ruleset and docs existed                                |
+| AC-9         | ⏳ the repo owner added the `ANTHROPIC_API_KEY` secret on 2026-12-11; checking on the first push of the PR that records this result                                    |
+| AC-10        | ⏳ pending after merge: a human applies `.github/rulesets/master.json`; a direct push to `master`, and a merge while a required check is pending, must both be refused |
 
 Mutations, each turning `harness/pr-loop.test.js` red (21 of 21; files restored from a verified backup and compared byte for byte):
 
