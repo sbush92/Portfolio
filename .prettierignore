@@ -10,3 +10,6 @@ package-lock.json
 
 # Agent worktrees (full repo copies)
 .claude/worktrees/
+
+# Per-person Claude Code settings (not shared)
+.claude/settings.local.json
