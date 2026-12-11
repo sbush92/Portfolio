@@ -1,5 +1,5 @@
 ---
-status: approved
+status: implemented
 phase: harness
 packages: [root]
 ---
@@ -188,9 +188,9 @@ Recorded 2026-12-09 in a cloud session (Node 26.14.0, Claude Code 2.1.340).
 | AC            | Result                                                                                                                                                                                                                                                                                                                                                                                      |
 | ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | AC-1 to AC-10 | ✅ `harness/guardrails.test.js` (7), `harness/hooks-agent-scope.test.js` (33), `harness/credentials.test.js` (11) and the `guardrails` AC-6 test in `harness/hooks.test.js` pass. All failed before the implementation except AC-9, which already held (`.claude/worktrees/` was ignored) and is now pinned. `.claude/settings.json` validates against the SchemaStore schema with 0 errors |
-| AC-11         | ⏳ pending: needs a local Linux machine with bubblewrap and socat. This cloud container has neither, and Claude Code doesn't enforce `failIfUnavailable` in Anthropic-hosted sessions, so commands here still run unsandboxed                                                                                                                                                               |
+| AC-11         | ✅ 2026-12-10 (local), the repo owner's own WSL2 Linux machine with bubblewrap and socat installed: the repo owner ran the sandbox checks in a local `claude` session and reported them working                                                                                                                                                                                             |
 | AC-12         | ✅ `gh api repos/sbush92/Portfolio --jq .security_and_analysis`: `secret_scanning` and `secret_scanning_push_protection` are `enabled`                                                                                                                                                                                                                                                      |
-| AC-13         | ⏳ pending after merge: in an interactive session, ask the `test-writer` subagent to edit `frontend/src/App.tsx` and check that it is denied with the `agent-scope` message                                                                                                                                                                                                                 |
+| AC-13         | ✅ 2026-12-10 (local), the repo owner's interactive session on `master` (after `git pull` to 615fbd0): the `test-writer` subagent's one edit to `frontend/src/App.tsx` was denied with `agent-scope: test-writer may edit only tests and fixtures (frontend/src/App.tsx)`, and `git status` showed `App.tsx` unchanged                                                                      |
 
 Mutations: 38 of 38 turn a test of the named criterion red. They ran on a copy of the repo, so the live session's settings never changed; files were restored from a verified backup and compared byte for byte.
 
