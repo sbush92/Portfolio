@@ -45,7 +45,7 @@ Put a spec's tests in `describe("<spec-slug>")`, with each test named `it("AC-n:
 | [skills](skills.md)                   | harness | root                    | implemented                                     |
 | [hooks](hooks.md)                     | harness | root                    | implemented                                     |
 | [connected-tools](connected-tools.md) | harness | root                    | approved (AC-6 pending after merge)             |
-| [pr-loop](pr-loop.md)                 | harness | root                    | approved (AC-10 pending after merge)            |
+| [pr-loop](pr-loop.md)                 | harness | root                    | implemented                                     |
 | [guardrails](guardrails.md)           | harness | root                    | implemented                                     |
 | [learning-loop](learning-loop.md)     | harness | root                    | implemented                                     |
 | [frontend-image](frontend-image.md)   | feature | root, frontend          | implemented                                     |
