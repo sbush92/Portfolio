@@ -39,7 +39,7 @@ Out:
 | `production-secrets`                 | Every secret `images.yml` reads, except `GITHUB_TOKEN`, is set in the `production` environment or for the whole repository. The names come from `images.yml`, so a new secret there is expected at once. Only names are read, never values. |
 
 - `ok <name>`: it matches. `fail <name>: <what differs>`: it doesn't.
-- `skip <name>: <reason>`: the token may not see it, so nobody knows. It applies to HTTP 403 or 404 on the `codeql` and `production-secrets` calls, and to a field GitHub leaves out (`bypass_actors`, `security_and_analysis`). Cloud sessions always skip `production-secrets`; only a human's own `gh` can read it.
+- `skip <name>: <reason>`: the token may not see it, so nobody knows. It applies to HTTP 403 or 404 on the `codeql` and `production-secrets` calls, and to a field GitHub leaves out (`bypass_actors`, `security_and_analysis`, `allow_auto_merge`). Cloud sessions always skip `production-secrets`; only a human's own `gh` can read it.
 - `auto-merge` prints `ok` when the repository setting `allow_auto_merge` is on. GitHub refuses `npm run pr:queue` without it, even on a branch with a merge queue. It is checked only when an active ruleset on the default branch has a `merge_queue` rule; otherwise it is `info`, because there is no queue to use. If GitHub leaves the field out, it is `skip`.
 - `info`: facts that never fail. A rule on GitHub that the file doesn't have (today `merge_queue`); the opt-in `ai-review` workflow's state; and one `live-procedures` line per spec index row with criteria `pending` or `after merge`. A part of the status that names a slice is work not built yet, so it isn't listed.
 

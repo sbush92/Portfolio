@@ -86,4 +86,4 @@ Since: 2026-12-13
 | #102        | skipped |      | The gaps were found in PR 254 here, which already closes them.                  |
 | #103        | adapted | #262 |                                                                                 |
 | #104        | adapted | #292 | Rules only. `retro-collect-accuracy` (spec only): ported with its first slice.  |
-| #105        | pending |      | `setup-check` slice 3.                                                          |
+| #105        | adapted | #293 | `setup-check` slice 3.                                                          |
