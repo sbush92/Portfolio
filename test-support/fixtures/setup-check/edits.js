@@ -47,6 +47,7 @@ function matching() {
   return {
     [REPO]: {
       default_branch: "trunk",
+      allow_auto_merge: true,
       security_and_analysis: {
         secret_scanning: { ...enabled },
         secret_scanning_push_protection: { ...enabled },
@@ -123,6 +124,21 @@ const withoutSecrets =
     (d[SECRETS].secrets = d[SECRETS].secrets.filter(
       (s) => !names.includes(s.name),
     ));
+// The repository's "Allow auto-merge" setting; undefined leaves the field out.
+const autoMerge = (value) => (d) => {
+  if (value === undefined) delete d[REPO].allow_auto_merge;
+  else d[REPO].allow_auto_merge = value;
+};
+// Moves the merge_queue rule into a second ruleset, changed by `values`.
+const queueInSecondRuleset =
+  (values = {}) =>
+  (d, s) => {
+    const rules = s.rules.filter((r) => r.type === "merge_queue");
+    drop("merge_queue")(d, s);
+    const other = { ...s, id: 2, name: "queue", rules, ...values };
+    d[`${LIST}/2`] = other;
+    d[LIST].push(summary(other));
+  };
 // The secrets set for the whole repository.
 const repositorySecrets =
   (...names) =>
@@ -134,4 +150,5 @@ module.exports = {
   ...{ CODEQL, WORKFLOWS, SECRETS, workflow, workflowsOnPage2, withoutSecrets },
   ...{ REPO, LIST, ONE, matching, summary, onPage2 },
   ...{ drop, param, ruleset, branches, off, bypass, hidden, all },
+  ...{ autoMerge, queueInSecondRuleset },
 };

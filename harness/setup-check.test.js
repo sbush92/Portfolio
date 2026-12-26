@@ -510,6 +510,78 @@ describe("setup-check", () => {
     assert.ok(steps.includes("npm run setup:check"));
     assert.match(steps, /\bfail\b.*finding/i);
   });
+
+  // Every result line of the auto-merge check, of any kind.
+  const autoMergeLines = (r) =>
+    r.lines.filter((l) => /^(ok|fail|skip|info) auto-merge(:|$)/.test(l));
+  const settings = [
+    ["on", true],
+    ["off", false],
+    ["hidden", undefined],
+  ];
+
+  it("AC-10: with a merge queue, the setting turned on is ok", () => {
+    const r = run(e.autoMerge(true));
+    assertExit(r, 0);
+    assert.deepEqual(autoMergeLines(r), ["ok auto-merge"], r.detail);
+  });
+
+  it("AC-10: with a merge queue, the setting turned off fails", () => {
+    const r = run(e.autoMerge(false));
+    assertFails(r, { "auto-merge": [/allow_auto_merge/] });
+    assert.equal(autoMergeLines(r).length, 1, r.detail);
+  });
+
+  it("AC-10: with a merge queue, a hidden setting is skipped", () => {
+    const r = run(e.autoMerge(undefined));
+    assertExit(r, 0);
+    const lines = autoMergeLines(r);
+    assert.equal(lines.length, 1, r.detail);
+    assert.match(lines[0], /^skip auto-merge: \S/, r.detail);
+  });
+
+  // No queue to use: one info line, whatever the setting says.
+  const assertNoQueue = (r) => {
+    assertExit(r, 0);
+    const lines = autoMergeLines(r);
+    assert.equal(lines.length, 1, r.detail);
+    assert.match(lines[0], /^info auto-merge(:|$)/, r.detail);
+  };
+
+  for (const [name, value] of settings)
+    it(`AC-10: without a merge queue, the setting ${name} is info`, () =>
+      assertNoQueue(run(e.all(e.drop("merge_queue"), e.autoMerge(value)))));
+
+  for (const [name, values] of [
+    ["is disabled", { enforcement: "disabled" }],
+    [
+      "is for another branch",
+      {
+        conditions: {
+          ref_name: { include: ["refs/heads/release"], exclude: [] },
+        },
+      },
+    ],
+  ])
+    it(`AC-10: ignores a merge queue in a ruleset that ${name}`, () =>
+      assertNoQueue(
+        run(e.all(e.queueInSecondRuleset(values), e.autoMerge(false))),
+      ));
+
+  it("AC-10: finds a merge queue in a second active ruleset", () => {
+    const r = run(e.all(e.queueInSecondRuleset(), e.autoMerge(false)));
+    assertFails(r, { "auto-merge": [/allow_auto_merge/] });
+  });
+
+  it("AC-11: the ledger has the row that turns auto-merge on", () => {
+    const row = table("Repository settings").find(([step]) =>
+      step.includes("Allow auto-merge"),
+    );
+    assert.ok(row, "no Allow auto-merge row");
+    const [, command, verify] = row;
+    assert.match(command, /\ballow_auto_merge=true\b/);
+    assert.ok(verify.includes("ok auto-merge"), verify);
+  });
 });
 
 describe("template-sync", () => {

@@ -1,6 +1,7 @@
 // Compares GitHub's settings with what the repo expects: `npm run setup:check [-- --repo owner/name]`.
-// Checks the ruleset, secret scanning, CodeQL, workflows and the deploy's secret names, and lists
-// the live procedures still waiting. Spec: docs/specs/setup-check.md; fixes: docs/setup.md.
+// Checks the ruleset, secret scanning, auto-merge (when there is a merge queue), CodeQL, workflows
+// and the deploy's secret names, and lists the live procedures still waiting.
+// Spec: docs/specs/setup-check.md; fixes: docs/setup.md.
 // Read-only (GET calls). Exit 0: nothing fails. Exit 1: a `fail` line. Exit 2: bad arguments or
 // any `gh` error or odd answer, except HTTP 403 or 404 on the CodeQL and secrets calls (`skip`).
 // Node built-ins only.
@@ -97,10 +98,10 @@ function problems(want, ruleset) {
   return found;
 }
 
-function checkRuleset(repo, branch) {
-  const want = JSON.parse(readFileSync(RULESET, "utf8"));
+// The active rulesets that cover the default branch, each in full.
+function defaultRulesets(repo, branch) {
   const active = (s) => s.enforcement === "active" && s.target === "branch";
-  const sets = list(`${repo}/rulesets`)
+  return list(`${repo}/rulesets`)
     .filter(active)
     .map(({ id }) => {
       const path = `${repo}/rulesets/${id}`;
@@ -114,8 +115,12 @@ function checkRuleset(repo, branch) {
       );
       return set;
     })
-    .filter((set) => covers(set, branch))
-    .map((set) => ({ set, found: problems(want, set) }));
+    .filter((set) => covers(set, branch));
+}
+
+function checkRuleset(rulesets) {
+  const want = JSON.parse(readFileSync(RULESET, "utf8"));
+  const sets = rulesets.map((set) => ({ set, found: problems(want, set) }));
   const known = new Set(want.rules.map((r) => r.type));
   const extra = new Set(
     sets.flatMap(({ set }) => set.rules.map((r) => r.type)),
@@ -149,6 +154,20 @@ function checkSecurity(repository) {
       return ["skip", name, `GitHub did not show ${key}`];
     return status === "enabled" ? ["ok", name] : ["fail", name, `is ${status}`];
   });
+}
+
+// `npm run pr:queue` is refused while the setting is off, even with a merge queue. Without a
+// queue there is nothing to check.
+function checkAutoMerge(repository, rulesets) {
+  const name = "auto-merge";
+  const queue = rulesets.some((set) =>
+    set.rules.some((r) => r.type === "merge_queue"),
+  );
+  if (!queue) return ["info", name, "no merge queue on the default branch"];
+  const on = repository.allow_auto_merge;
+  if (on === undefined)
+    return ["skip", name, "GitHub did not show allow_auto_merge"];
+  return on === true ? ["ok", name] : ["fail", name, "allow_auto_merge is off"];
 }
 
 const notVisible = (name, { denied }) => [
@@ -251,9 +270,11 @@ function resolveRepo(args) {
 const repo = `repos/${resolveRepo(process.argv.slice(2))}`;
 const repository = get(repo);
 expect(typeof repository?.default_branch === "string", repo);
+const rulesets = defaultRulesets(repo, repository.default_branch);
 const results = [
-  ...checkRuleset(repo, repository.default_branch),
+  ...checkRuleset(rulesets),
   ...checkSecurity(repository),
+  checkAutoMerge(repository, rulesets),
   checkCodeql(repo),
   ...checkWorkflows(repo),
   checkSecrets(repo),
